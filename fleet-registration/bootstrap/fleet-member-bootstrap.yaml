@@ -66,6 +66,9 @@ spec:
               - name: applicationSets.team-access.selector.matchLabels.name
                 value: '{{ .name }}'
                 forceString: true
+              - name: applicationSets.repository.selector.matchLabels.name
+                value: '{{ .name }}'
+                forceString: true
       syncPolicy:
         automated:
           selfHeal: true

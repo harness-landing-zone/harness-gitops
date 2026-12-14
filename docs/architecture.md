@@ -54,10 +54,11 @@ namespaces, role-based access control (RBAC) and offboarding.
 
 [Platform team access](../fleet-registration/spoke-bootstrap/workloads/)
 creates the approved namespaces and a separate deployer in each namespace
-on an opted-in spoke. The
+on an opted-in spoke. Platform also registers the public workshop repository
+from the spoke's `repo_url` annotation. The
 [default AppProject](../charts/agent-onboarding/templates/appprojects.yaml)
-allows no sources or destinations. Repository registration, workload
-destinations, team AppProjects and delivery are later steps.
+allows no sources or destinations. Workload destinations, team AppProjects
+and delivery are later steps.
 
 ## Where credentials belong
 
@@ -127,5 +128,6 @@ still need registry access to pull container images.
 
 The workshop also uses `hub-bootstrap` `0.1.0` for the root ApplicationSet,
 `application-sets` `0.1.1` for the catalogues, `fleet-secret` `0.1.0` for
-cluster registration and org-key delivery, `teams-bootstrap` `0.2.0` for
-namespace access, and `agent-onboarding` `0.1.1` for the spoke agent resources.
+cluster registration, org-key delivery and the spoke repository entry.
+`teams-bootstrap` `0.2.0` manages namespace access and
+`agent-onboarding` `0.1.1` manages the spoke agent resources.

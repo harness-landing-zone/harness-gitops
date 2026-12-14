@@ -1,0 +1,20 @@
+{{- if eq .Values.mode "repository" }}
+{{- if ne .Release.Namespace "workload-agent" }}
+{{- fail "repository mode must be installed in workload-agent" }}
+{{- end }}
+{{- $url := required "repository.url is required" .Values.repository.url }}
+{{- if not (regexMatch "^https://github[.]com/[A-Za-z0-9-]+/harness-gitops[.]git$" $url) }}
+{{- fail "repository.url must be the public GitHub harness-gitops repository or a fork over HTTPS, without credentials" }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: devex-repository
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    argocd.argoproj.io/secret-type: repository
+type: Opaque
+data:
+  type: {{ "git" | b64enc | quote }}
+  url: {{ $url | b64enc | quote }}
+{{- end }}

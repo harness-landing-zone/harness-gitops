@@ -165,3 +165,25 @@ applicationSets:
             - name: environment
               value: '{{ .metadata.labels.environment }}'
               forceString: true
+
+  repository:
+    name: '{{ .name }}-repository'
+    selector:
+      matchLabels:
+        fleet_member: spoke
+        enable_agents: "true"
+        enable_workload_access: "true"
+      matchExpressions:
+        - key: tenant
+          operator: Exists
+    destination:
+      namespace: workload-agent
+    syncOptions: [ServerSideApply=true]
+    sources:
+      - path: charts/fleet-secret
+        helm:
+          releaseName: spoke-repository
+          valuesObject:
+            mode: repository
+            repository:
+              url: '{{ .metadata.annotations.repo_url }}'

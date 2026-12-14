@@ -20,3 +20,7 @@ orgKey:
   remoteKey: ""
   server: ""
   caConfigMap: ""
+
+# Required for mode: repository. The spoke's registered repository URL.
+repository:
+  url: ""
