@@ -1,18 +1,16 @@
-# Renders one ApplicationSet per entry under applicationSets. It is installed
-# once per group, as EKS Fleet Management installs its application-sets chart
-# once per add-on group: the hub's root ApplicationSet groups
-# (charts/gitops-agent) makes one Application
-# <group> per file in groups/, and that file holds the group's entries
-# and settings. This file holds only the defaults every group shares.
+# Renders one ApplicationSet per entry under applicationSets. The hub add-on
+# and spoke bootstrap Applications each install this chart with their catalogue.
 #
 # Argo CD expressions ({{ .name }} and the like) are written as plain strings
 # in values: Helm never templates values, so they reach the ApplicationSet
 # controller unchanged.
 
-# The group's name. Set by the installer from the group file's name; every
-# ApplicationSet and every Application it generates gets the label
-# group: <group>.
+# The bootstrap Application supplies the group label for its ApplicationSets
+# and the Applications they generate.
 group: ""
+
+# Prefix ApplicationSet names when multiple releases use the same entries.
+namePrefix: ""
 
 # Default targetRevision for sources and revision for Git generators. The
 # installer reads the hub cluster Secret annotation repo_revision and defaults

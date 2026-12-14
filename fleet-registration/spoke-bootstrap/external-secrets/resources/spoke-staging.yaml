@@ -1,0 +1,3 @@
+openbao:
+  server: https://k3d-hga-hub-server-0:30200
+  caConfigMap: openbao-demo-ca

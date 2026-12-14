@@ -1,5 +1,4 @@
-# Required. The agent and teams entries in groups/agents.yaml set the name of
-# the HarnessGitopsAgent that every mapping points at.
+# Required. Every mapping references the named HarnessGitopsAgent.
 agentName: ""
 
 # all (default; a self-managed spoke): namespaces, AppProject and mapping here.

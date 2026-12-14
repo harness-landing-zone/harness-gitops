@@ -1,0 +1,73 @@
+# Load one spoke-specific catalogue on the hub per registered spoke.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: fleet-member-bootstrap
+  namespace: hga-hub-agent
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+    applicationsSync: create-update
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            fleet_member: spoke
+  template:
+    metadata:
+      name: '{{ .name }}-bootstrap'
+      labels:
+        cluster: '{{ .name }}'
+    spec:
+      project: platform-admin
+      destination:
+        name: hub-cluster
+        namespace: hga-hub-agent
+      sources:
+        - repoURL: '{{ .metadata.annotations.repo_url }}'
+          targetRevision: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
+          ref: values
+        - repoURL: '{{ .metadata.annotations.repo_url }}'
+          targetRevision: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
+          path: charts/application-sets
+          helm:
+            releaseName: '{{ .name }}-bootstrap'
+            valueFiles:
+              - '$values/fleet-registration/spoke-bootstrap/values.yaml'
+            parameters:
+              - name: group
+                value: '{{ .name }}'
+                forceString: true
+              - name: namePrefix
+                value: '{{ .name }}-'
+                forceString: true
+              - name: project
+                value: platform-admin
+              - name: repoURL
+                value: '{{ .metadata.annotations.repo_url }}'
+                forceString: true
+              - name: revision
+                value: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
+                forceString: true
+              - name: applicationSets.hga-controller.selector.matchLabels.name
+                value: '{{ .name }}'
+                forceString: true
+              - name: applicationSets.agents.selector.matchLabels.name
+                value: '{{ .name }}'
+                forceString: true
+              - name: applicationSets.external-secrets.selector.matchLabels.name
+                value: '{{ .name }}'
+                forceString: true
+              - name: applicationSets.org-key.selector.matchLabels.name
+                value: '{{ .name }}'
+                forceString: true
+      syncPolicy:
+        automated:
+          selfHeal: true
+          prune: false
+        retry:
+          limit: 100
+          backoff:
+            duration: 1m

@@ -1,0 +1,5 @@
+# OpenTofu workspace spoke-prod, k3d cluster hga-spoke-prod.
+role: spoke
+# The tenant's Harness org (a tenant can be a business unit). Its role hga_controller_<bu> comes from
+# ../1-harness-setup.
+bu: bu1

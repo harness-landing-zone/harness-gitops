@@ -58,7 +58,7 @@ kubectl delete crd \
 | `crds.keep` | bool | `true` | Annotate both CRDs with `helm.sh/resource-policy: keep` so `helm uninstall` never deletes them. |
 | `replicaCount` | int | `1` | Controller replicas. Use `>= 2` with a PDB for HA. |
 | `image.repository` | string | `harness/gitops-agent-bootstrap-controller` | Controller image repository. |
-| `image.tag` | string | `v0.1.0` | Image tag. Pin to an immutable tag in production. |
+| `image.tag` | string | `v0.1.1` | Image tag. Pin to an immutable tag in production. |
 | `image.pullPolicy` | string | `IfNotPresent` | Image pull policy. |
 | `rbac.create` | bool | `true` | Create the controller ClusterRole and binding. |
 | `serviceAccount.create` | bool | `true` | Create the controller ServiceAccount. |

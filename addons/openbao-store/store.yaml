@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hub-eso-openbao
+  namespace: hga-hub-agent
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: hub-openbao
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  conditions:
+    - namespaces: [hga-hub-agent]
+  provider:
+    vault:
+      server: https://openbao.openbao.svc:8200
+      path: secret
+      version: v2
+      caProvider:
+        type: ConfigMap
+        name: openbao-demo-ca
+        namespace: openbao
+        key: ca.crt
+      auth:
+        kubernetes:
+          mountPath: hub-eso
+          role: hub-secret-store
+          serviceAccountRef:
+            name: hub-eso-openbao
+            namespace: hga-hub-agent
+            audiences: [hub-eso]

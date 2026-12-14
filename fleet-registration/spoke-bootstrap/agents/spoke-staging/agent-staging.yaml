@@ -1,0 +1,3 @@
+crdInstall: true
+runtimeName: spoke-staging
+namespace: workload-agent

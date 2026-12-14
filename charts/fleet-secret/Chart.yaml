@@ -1,0 +1,5 @@
+apiVersion: v2
+name: fleet-secret
+description: Registers a remote cluster with Argo CD or delivers a tenant API key through External Secrets.
+type: application
+version: 0.1.0

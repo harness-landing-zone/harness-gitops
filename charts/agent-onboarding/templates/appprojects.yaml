@@ -1,0 +1,66 @@
+{{- include "agent-onboarding.validate" . }}
+{{- $defaultServer := default "https://kubernetes.default.svc.cluster.local" .Values.defaultDestinationServer }}
+# Locked default AppProject: Argo CD always has one, and it must deny everything.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "agent-onboarding.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Deny-all. Use the team AppProjects instead.
+  sourceRepos: []
+  destinations: []
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - group: gitops.harness.io
+      kind: "*"
+    - group: argoproj.io
+      kind: "*"
+    - group: rbac.authorization.k8s.io
+      kind: "*"
+{{- range $team, $t := .Values.teams }}
+{{- $destinations := list }}
+{{- range (default (list) $t.destinations) }}
+{{- if .server }}
+{{- $destinations = append $destinations (dict "server" .server "namespace" .namespace) }}
+{{- else if .name }}
+{{- $destinations = append $destinations (dict "name" .name "namespace" .namespace) }}
+{{- else }}
+{{- $destinations = append $destinations (dict "server" $defaultServer "namespace" .namespace) }}
+{{- end }}
+{{- end }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $team | quote }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "agent-onboarding.labels" $ | nindent 4 }}
+    app.kubernetes.io/part-of: {{ $team | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: {{ default (printf "Team %s" $team) $t.description | quote }}
+  sourceRepos:
+    {{- toYaml (default (list) $t.sourceRepos) | nindent 4 }}
+  destinations:
+    {{- toYaml $destinations | nindent 4 }}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    {{- toYaml $.Values.allowedNamespaceResources | nindent 4 }}
+  namespaceResourceBlacklist:
+    - group: gitops.harness.io
+      kind: "*"
+    - group: argoproj.io
+      kind: "*"
+    - group: rbac.authorization.k8s.io
+      kind: "*"
+{{- end }}

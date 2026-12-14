@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="878" viewBox="0 0 1120 878" role="img" aria-labelledby="title desc">
+  <title id="title">Harness GitOps for Platform Engineering — Staging first</title>
+  <desc id="desc">Reuse or create Stage 1 identities. Hub Argo CD reads public Git and bootstraps Staging over its own Kubernetes connection. OpenBao runs only on the hub. Each spoke's External Secrets Operator uses a separate JWT role over TLS to read the BU1 key for its controller. Each controller registers an agent and supplies a distinct runtime token. Verify the hub and Staging in Kubernetes and Harness before opting into Prod, then check both spokes.</desc>
+  <style>
+    .panel { fill: #fff; stroke: #bdccda; stroke-width: 1.5 }
+    .runtime { fill: #fff; stroke: #78ada7; stroke-width: 1.5 }
+    .install { fill: none; stroke: #184e9e; stroke-width: 3 }
+    .read { fill: none; stroke: #006859; stroke-width: 3; stroke-dasharray: 7 5 }
+  </style>
+  <g font-family="Arial, Helvetica, Liberation Sans, sans-serif" font-size="18" fill="#152e47">
+  <rect width="1120" height="878" rx="16" fill="#f6f8fb"/>
+  <text x="26" y="44" font-size="29" font-weight="bold">Harness GitOps</text>
+  <text x="1094" y="42" font-size="16" font-weight="bold" letter-spacing=".7" fill="#3d556c" text-anchor="end">PLATFORM ENGINEERING  /  K3D WORKSHOP</text>
+
+  <!-- Git is external to the cluster. Hub Argo CD initiates the read. -->
+  <rect x="24" y="68" width="438" height="83" rx="12" class="panel"/>
+  <g fill="none" stroke="#184e9e" stroke-width="3">
+    <path d="M60 98V121 M60 115C60 106 81 114 81 100"/>
+    <circle cx="60" cy="93" r="5"/><circle cx="60" cy="126" r="5"/><circle cx="81" cy="95" r="5"/>
+  </g>
+  <text x="107" y="102" font-size="20" font-weight="bold">Public Git</text>
+  <text x="107" y="129" fill="#3d556c">Bootstrap files and fleet members</text>
+  <path d="M66 203V162" class="install"/>
+  <path d="M59 165l7 -13 7 13Z" fill="#184e9e"/>
+  <text x="87" y="183" font-weight="bold" fill="#184e9e">Argo CD reads the pushed revision</text>
+
+  <!-- Hub-owned registration and secret storage -->
+  <rect x="24" y="203" width="438" height="432" rx="15" fill="#e8f0fc" stroke="#8baedb" stroke-width="2"/>
+  <text x="46" y="239" font-size="24" font-weight="bold" fill="#184e9e">Hub cluster</text>
+  <text x="440" y="237" text-anchor="end" font-size="16" font-weight="bold" letter-spacing=".7" fill="#184e9e">ACCOUNT</text>
+  <text x="46" y="268">Hub agent + Argo CD  /  hga_test_hub</text>
+  <text x="46" y="294" fill="#3d556c">Account key for the hub controller only</text>
+  <rect x="43" y="313" width="400" height="143" rx="10" class="panel"/>
+  <text x="61" y="344" font-size="20" font-weight="bold">Fleet Members</text>
+  <text x="61" y="370" fill="#3d556c">Hub ESO creates one Secret per spoke.</text>
+  <path d="M61 384H425" stroke="#cedae7"/>
+  <text x="61" y="411" font-size="20" font-weight="bold">Fleet Member Bootstrap</text>
+  <text x="61" y="437" fill="#3d556c">Argo CD installs CRDs and components.</text>
+  <rect x="43" y="470" width="400" height="146" rx="10" class="panel"/>
+  <text x="61" y="501" font-size="20" font-weight="bold">OpenBao over TLS</text>
+  <text x="423" y="499" text-anchor="end" font-size="16" font-weight="bold" letter-spacing=".7" fill="#184e9e">HUB ONLY</text>
+  <text x="61" y="533" fill="#3d556c">Staging</text>
+  <text x="159" y="533">clusters/spoke-staging</text>
+  <text x="61" y="561" fill="#3d556c">Prod</text>
+  <text x="159" y="561">clusters/spoke-prod (optional)</text>
+  <text x="61" y="595" font-weight="bold" fill="#006859">BU1 key</text>
+  <text x="159" y="595" font-weight="bold" fill="#006859">orgs/bu1/harness</text>
+
+  <!-- Staging and Prod have different Kubernetes connections, roles and tokens. -->
+  <rect x="643" y="68" width="453" height="273" rx="15" fill="#e6f5f1" stroke="#549c90" stroke-width="2"/>
+  <text x="664" y="105" font-size="24" font-weight="bold" fill="#006859">Staging</text>
+  <text x="1074" y="103" text-anchor="end" font-size="16" font-weight="bold" letter-spacing=".7" fill="#006859">ENABLED BY DEFAULT</text>
+  <rect x="662" y="122" width="415" height="91" rx="9" class="panel"/>
+  <text x="680" y="151" font-size="16" font-weight="bold" letter-spacing=".7" fill="#3d556c">PLATFORM  /  hga-system</text>
+  <text x="680" y="188" font-size="20" font-weight="bold">ESO</text>
+  <path d="M735 184H861" class="read"/>
+  <path d="M856 177l13 7 -13 7Z" fill="#006859"/>
+  <text x="799" y="177" font-weight="bold" text-anchor="middle" fill="#006859">BU1 key</text>
+  <text x="882" y="188" font-size="20" font-weight="bold">Agent controller</text>
+  <path d="M968 213V245" class="install"/>
+  <path d="M961 242l7 13 7 -13Z" fill="#184e9e"/>
+  <text x="946" y="240" text-anchor="end" font-weight="bold" fill="#184e9e">Writes the Staging token</text>
+  <rect x="662" y="256" width="415" height="69" rx="9" class="runtime"/>
+  <text x="680" y="282" font-size="16" font-weight="bold" letter-spacing=".7" fill="#006859">RUNTIME  /  workload-agent</text>
+  <text x="680" y="309" font-weight="bold">Agent + Argo CD</text>
+  <text x="1058" y="309" fill="#3d556c" text-anchor="end">BU1  /  spoke_staging</text>
+
+  <rect x="643" y="362" width="453" height="273" rx="15" fill="#f0f5f6" stroke="#698792" stroke-width="2.5" stroke-dasharray="9 6"/>
+  <text x="664" y="399" font-size="24" font-weight="bold" fill="#006859">Prod</text>
+  <text x="1074" y="397" text-anchor="end" font-size="16" font-weight="bold" letter-spacing=".7" fill="#3d556c">OPTIONAL</text>
+  <rect x="662" y="416" width="415" height="91" rx="9" class="panel"/>
+  <text x="680" y="445" font-size="16" font-weight="bold" letter-spacing=".7" fill="#3d556c">PLATFORM  /  hga-system</text>
+  <text x="680" y="482" font-size="20" font-weight="bold">ESO</text>
+  <path d="M735 478H861" class="read"/>
+  <path d="M856 471l13 7 -13 7Z" fill="#006859"/>
+  <text x="799" y="471" font-weight="bold" text-anchor="middle" fill="#006859">BU1 key</text>
+  <text x="882" y="482" font-size="20" font-weight="bold">Agent controller</text>
+  <path d="M968 507V539" class="install"/>
+  <path d="M961 536l7 13 7 -13Z" fill="#184e9e"/>
+  <text x="946" y="534" text-anchor="end" font-weight="bold" fill="#184e9e">Writes the Prod token</text>
+  <rect x="662" y="550" width="415" height="69" rx="9" class="runtime"/>
+  <text x="680" y="576" font-size="16" font-weight="bold" letter-spacing=".7" fill="#006859">RUNTIME  /  workload-agent</text>
+  <text x="680" y="603" font-weight="bold">Agent + Argo CD</text>
+  <text x="1058" y="603" fill="#3d556c" text-anchor="end">BU1  /  spoke_prod</text>
+
+  <!-- Cross-cluster operations. Read arrows point to the hub store. -->
+  <path d="M462 234H632 M462 438H632" class="install"/>
+  <path d="M629 227l13 7 -13 7Z M629 431l13 7 -13 7Z" fill="#184e9e"/>
+  <text x="552" y="200" font-weight="bold" text-anchor="middle" fill="#184e9e">Installs via</text>
+  <text x="552" y="222" font-weight="bold" text-anchor="middle" fill="#184e9e">Staging API</text>
+  <text x="552" y="404" font-weight="bold" text-anchor="middle" fill="#184e9e">Installs via</text>
+  <text x="552" y="426" font-weight="bold" text-anchor="middle" fill="#184e9e">Prod API</text>
+  <path d="M643 310H472 M643 516H472" class="read"/>
+  <path d="M476 303l-13 7 13 7Z M476 509l-13 7 13 7Z" fill="#006859"/>
+  <text x="552" y="276" font-weight="bold" text-anchor="middle" fill="#006859">ESO reads key</text>
+  <text x="552" y="298" text-anchor="middle" fill="#006859">Staging JWT role</text>
+  <text x="552" y="482" font-weight="bold" text-anchor="middle" fill="#006859">ESO reads key</text>
+  <text x="552" y="504" text-anchor="middle" fill="#006859">Prod JWT role</text>
+
+  <!-- The verification step gates optional Prod. -->
+  <rect x="24" y="657" width="1072" height="199" rx="15" fill="#122e49"/>
+  <text x="46" y="694" font-size="24" font-weight="bold" fill="#fff">Staging first</text>
+  <text x="1073" y="692" text-anchor="end" fill="#fff">ESO = External Secrets Operator</text>
+  <path d="M60 732H903" stroke="#65839f" stroke-width="2"/>
+  <g fill="#c3dcff">
+    <circle cx="61" cy="732" r="17"/><circle cx="270" cy="732" r="17"/><circle cx="480" cy="732" r="17"/>
+  </g>
+  <circle cx="695" cy="732" r="17" fill="#91e3c9"/>
+  <circle cx="903" cy="732" r="17" fill="#122e49" stroke="#c3dcff" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="61" y="739" font-size="20" font-weight="bold" text-anchor="middle">1</text>
+  <text x="270" y="739" font-size="20" font-weight="bold" text-anchor="middle">2</text>
+  <text x="480" y="739" font-size="20" font-weight="bold" text-anchor="middle">3</text>
+  <text x="695" y="739" font-size="20" font-weight="bold" text-anchor="middle">4</text>
+  <text x="903" y="739" font-size="20" font-weight="bold" text-anchor="middle" fill="#fff">5</text>
+  <text x="45" y="778" font-weight="bold" fill="#fff">Stage 1</text>
+  <text x="45" y="805" fill="#fff">Create or reuse</text>
+  <text x="45" y="829" fill="#fff">Harness identities.</text>
+  <text x="254" y="778" font-weight="bold" fill="#fff">Bootstrap the hub</text>
+  <text x="254" y="805" fill="#fff">Sync public Git and</text>
+  <text x="254" y="829" fill="#fff">seed OpenBao.</text>
+  <text x="464" y="778" font-weight="bold" fill="#fff">Register Staging</text>
+  <text x="464" y="805" fill="#fff">Install ESO, controller,</text>
+  <text x="464" y="829" fill="#fff">agent and Argo CD.</text>
+  <text x="679" y="778" font-weight="bold" fill="#91e3c9">Check agent health</text>
+  <text x="679" y="805" fill="#fff">Verify the hub and</text>
+  <text x="679" y="829" fill="#fff">Staging in Harness.</text>
+  <text x="887" y="778" font-weight="bold" fill="#fff">Optional Prod</text>
+  <text x="887" y="805" fill="#fff">Enable Prod, then</text>
+  <text x="887" y="829" fill="#fff">check both spokes.</text>
+  </g>
+</svg>

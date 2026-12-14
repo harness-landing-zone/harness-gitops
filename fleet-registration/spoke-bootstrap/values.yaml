@@ -1,0 +1,142 @@
+# The bootstrap Application pins each generator to its registered spoke.
+labels:
+  cluster: '{{ .name }}'
+
+applicationSets:
+  hga-controller:
+    name: '{{ .name }}-hga-controller'
+    selector:
+      matchLabels:
+        fleet_member: spoke
+    destination:
+      namespace: hga-system
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    sources:
+      - repoURL: https://harness.github.io/gitops-helm
+        targetRevision: "0.1.1"
+        chart: harness-gitops-agent-controller
+        helm:
+          releaseName: hga-controller
+          valuesObject:
+            manager:
+              zapDevelopment: false
+
+  agents:
+    name: '{{ .name }}-{{ trimSuffix ".yaml" .path.filename }}'
+    labels:
+      tenant: '{{ .metadata.labels.tenant }}'
+      agent: '{{ default (trimSuffix ".yaml" .path.filename) (index . "agentName") }}'
+    selector:
+      matchLabels:
+        fleet_member: spoke
+        enable_agents: "true"
+      matchExpressions:
+        - key: tenant
+          operator: Exists
+    gitFiles: 'fleet-registration/spoke-bootstrap/agents/{{ .name }}/agent-*.yaml'
+    destination:
+      namespace: '{{ .namespace }}'
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    sources:
+      - ref: values
+      - repoURL: https://harness.github.io/gitops-helm
+        targetRevision: "1.3.0"
+        chart: gitops-helm
+        helm:
+          releaseName: '{{ .runtimeName }}'
+          valueFiles:
+            - '$values/fleet-registration/spoke-bootstrap/agents/default/agents.yaml'
+            - '$values/{{ .path.path }}/{{ .path.filename }}'
+          parameters:
+            - name: argo-cd.crds.install
+              value: '{{ .crdInstall }}'
+            - name: harness.gitopsServerHost
+              value: '{{ default "https://app.harness.io/prod1/gitops" (index .metadata.annotations "gitops_server_host") }}'
+              forceString: true
+            - name: harness.configMap.http.agentHttpTarget
+              value: '{{ default "https://app.harness.io/gitops" (index .metadata.annotations "agent_http_target") }}'
+              forceString: true
+            - name: harness.identity.accountIdentifier
+              value: '{{ .metadata.annotations.harness_account_id }}'
+              forceString: true
+            - name: harness.identity.orgIdentifier
+              value: '{{ .metadata.labels.tenant }}'
+              forceString: true
+            - name: harness.identity.agentIdentifier
+              value: '{{ replace "-" "_" .runtimeName }}'
+              forceString: true
+            - name: agent.harnessName
+              value: '{{ .runtimeName }}'
+              forceString: true
+            - name: agent.existingSecrets.agentToken
+              value: '{{ .runtimeName }}-token'
+              forceString: true
+      - path: charts/agent-onboarding
+        helm:
+          releaseName: '{{ .runtimeName }}-onboarding'
+          parameters:
+            - name: tenant
+              value: '{{ .metadata.labels.tenant }}'
+              forceString: true
+            - name: agent.name
+              value: '{{ .runtimeName }}'
+              forceString: true
+            - name: agent.identifier
+              value: '{{ replace "-" "_" .runtimeName }}'
+              forceString: true
+            - name: agent.accountId
+              value: '{{ .metadata.annotations.harness_account_id }}'
+              forceString: true
+            - name: agent.apiKeySecretRef
+              value: 'harness-api-key-{{ .metadata.labels.tenant }}'
+              forceString: true
+            - name: agent.tokenSecretRef
+              value: '{{ .runtimeName }}-token'
+              forceString: true
+
+  external-secrets:
+    name: '{{ .name }}-external-secrets'
+    selector:
+      matchLabels:
+        fleet_member: spoke
+        enable_external_secrets: "true"
+    destination:
+      namespace: hga-system
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    sources:
+      - ref: values
+      - repoURL: https://charts.external-secrets.io
+        targetRevision: "2.15.0"
+        chart: external-secrets
+        helm:
+          releaseName: external-secrets
+          valueFiles:
+            - '$values/fleet-registration/spoke-bootstrap/external-secrets/default/values.yaml'
+
+  org-key:
+    name: '{{ .name }}-org-key'
+    gitFiles: 'fleet-registration/spoke-bootstrap/external-secrets/resources/{{ .name }}.yaml'
+    selector:
+      matchLabels:
+        fleet_member: spoke
+        enable_agents: "true"
+        enable_external_secrets: "true"
+      matchExpressions:
+        - key: tenant
+          operator: Exists
+    destination:
+      namespace: hga-system
+    syncOptions: [SkipDryRunOnMissingResource=true, ServerSideApply=true]
+    sources:
+      - path: charts/fleet-secret
+        helm:
+          releaseName: harness-org-key
+          valuesObject:
+            mode: org-key
+            cluster:
+              name: '{{ .name }}'
+            tenant: '{{ .metadata.labels.tenant }}'
+            orgKey:
+              remoteKey: '{{ .metadata.annotations.harness_api_key_path }}'
+              server: '{{ .openbao.server }}'
+              caConfigMap: '{{ .openbao.caConfigMap }}'

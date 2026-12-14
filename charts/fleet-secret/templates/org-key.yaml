@@ -1,0 +1,69 @@
+{{- if eq .Values.mode "org-key" }}
+{{- include "fleet-secret.validateCommon" . }}
+{{- $tenant := required "tenant is required in org-key mode" .Values.tenant }}
+{{- $remoteKey := required "orgKey.remoteKey is required: set the member annotation harness_api_key_path" .Values.orgKey.remoteKey }}
+{{- if ne $remoteKey (printf "orgs/%s/harness" $tenant) }}
+{{- fail "orgKey.remoteKey must be orgs/<tenant>/harness for the registered tenant" }}
+{{- end }}
+{{- $server := required "orgKey.server is required" .Values.orgKey.server }}
+{{- if not (regexMatch "^https://[a-zA-Z0-9.-]+(:[0-9]+)?$" $server) }}
+{{- fail "orgKey.server must be an HTTPS origin without a path or credentials" }}
+{{- end }}
+{{- $ca := required "orgKey.caConfigMap is required" .Values.orgKey.caConfigMap }}
+{{- $identity := printf "hga-org-key-%s" $tenant }}
+{{- $role := printf "%s-%s" .Values.cluster.name $tenant }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $identity | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+automountServiceAccountToken: false
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ $identity | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  provider:
+    vault:
+      server: {{ $server | quote }}
+      path: secret
+      version: v2
+      caProvider:
+        type: ConfigMap
+        name: {{ $ca | quote }}
+        key: ca.crt
+      auth:
+        jwt:
+          path: {{ printf "jwt-%s" .Values.cluster.name | quote }}
+          role: {{ $role | quote }}
+          kubernetesServiceAccountToken:
+            serviceAccountRef:
+              name: {{ $identity | quote }}
+              audiences: [{{ $role | quote }}]
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ printf "harness-api-key-%s" $tenant | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1m
+  secretStoreRef:
+    kind: SecretStore
+    name: {{ $identity | quote }}
+  target:
+    name: {{ printf "harness-api-key-%s" $tenant | quote }}
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: api_key
+      remoteRef:
+        key: {{ $remoteKey | quote }}
+        property: api_key
+{{- end }}

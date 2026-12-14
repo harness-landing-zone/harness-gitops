@@ -1,0 +1,83 @@
+# Register Platform admin members using their connection entries in the hub store.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: fleet-members
+  namespace: hga-hub-agent
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+    applicationsSync: create-update
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels:
+                  fleet_member: hub-cluster
+          - git:
+              repoURL: '{{ .metadata.annotations.repo_url }}'
+              revision: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
+              files:
+                - path: fleet-registration/fleet-members/hga-hub-agent/cluster-members/*.yaml
+  template:
+    metadata:
+      name: 'member-{{ trimSuffix ".yaml" .path.filename }}'
+      labels:
+        agent: hga-hub-agent
+        cluster: '{{ trimSuffix ".yaml" .path.filename }}'
+    spec:
+      project: platform-admin
+      destination:
+        name: '{{ .name }}'
+        namespace: hga-hub-agent
+      syncPolicy:
+        automated:
+          selfHeal: true
+          prune: false
+        retry:
+          limit: 100
+          backoff:
+            duration: 1m
+        syncOptions:
+          - ServerSideApply=true
+      sources:
+        - repoURL: '{{ .metadata.annotations.repo_url }}'
+          targetRevision: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
+          ref: values
+        - repoURL: '{{ .metadata.annotations.repo_url }}'
+          targetRevision: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
+          path: charts/fleet-secret
+          helm:
+            releaseName: 'hga-hub-agent-{{ trimSuffix ".yaml" .path.filename }}'
+            valueFiles:
+              - '$values/{{ .path.path }}/{{ .path.filename }}'
+            parameters:
+              - name: mode
+                value: remote
+              - name: secretStore
+                value: hub-openbao
+              - name: cluster.name
+                value: '{{ trimSuffix ".yaml" .path.filename }}'
+                forceString: true
+              # Cluster generators select on Secret labels.
+              - name: labels.name
+                value: '{{ trimSuffix ".yaml" .path.filename }}'
+                forceString: true
+              - name: annotations.repo_url
+                value: '{{ .metadata.annotations.repo_url }}'
+                forceString: true
+              - name: annotations.repo_revision
+                value: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
+                forceString: true
+              - name: annotations.harness_account_id
+                value: '{{ .metadata.annotations.harness_account_id }}'
+                forceString: true
+              - name: annotations.gitops_server_host
+                value: '{{ default "https://app.harness.io/prod1/gitops" (index .metadata.annotations "gitops_server_host") }}'
+                forceString: true
+              - name: annotations.agent_http_target
+                value: '{{ default "https://app.harness.io/gitops" (index .metadata.annotations "agent_http_target") }}'
+                forceString: true

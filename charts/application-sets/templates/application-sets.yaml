@@ -41,7 +41,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: {{ $name }}
+  name: {{ printf "%s%s" $.Values.namePrefix $name }}
   labels:
     group: {{ $group }}
 spec:

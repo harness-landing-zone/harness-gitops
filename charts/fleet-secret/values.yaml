@@ -1,0 +1,22 @@
+# Register a remote cluster with the hub. Org-key delivery requires mode: org-key
+# and a separately configured OpenBao endpoint, trust bundle, and JWT role.
+mode: remote
+cluster:
+  name: ""
+tenant: ""
+environment: ""
+
+secretStoreKind: ClusterSecretStore
+secretStore: hub-openbao
+# Explicit OpenBao path for server, caData and token, such as clusters/spoke-staging.
+remoteKey: ""
+refreshInterval: 1m
+namespaces: ""
+clusterResources: ""
+labels: {}
+annotations: {}
+
+orgKey:
+  remoteKey: ""
+  server: ""
+  caConfigMap: ""

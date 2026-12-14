@@ -1,0 +1,17 @@
+# Public Day-0 values for charts/hub-bootstrap, after the upstream hub agent.
+# The workshop supplies the account key, account ID, repository and revision.
+apiKeySecret:
+  create: true
+  name: harness-api-key-secret
+  namespace: hga-system
+  keep: true
+
+hubCluster:
+  enabled: true
+  name: hub-cluster
+  labels:
+    enable_external_secrets: "true"
+    enable_openbao: "true"
+
+rootAppSet:
+  enabled: true

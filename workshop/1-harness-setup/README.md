@@ -1,60 +1,72 @@
-# 1. Harness setup
+# Stage 1 · Harness identities
 
-Start with the [workshop guide](../README.md) for prerequisites and commands.
-This stage creates the Harness resources for the hub and the example tenant.
-Stage 2 creates the local hub and installs the controller and hub agent using
-this stage's outputs.
+Start with the [workshop prerequisites](../README.md#before-you-start). Run
+these commands from the repository root in a fresh checkout. Use a dedicated
+non-production Harness account with GitOps enabled. Setup needs permission to
+manage organizations, projects, roles, role assignments, service accounts,
+API keys and tokens.
 
-## What it creates
+## Set the account for both stages
 
-| Scope | Entity | Identifier |
-|---|---|---|
-| Account | Workshop organization | `gitops_reference` |
-| Workshop organization | Workshop project | `gitops_admin` |
-| Account | Custom role (GitOps agent + Argo project view/edit/delete only) | `hga_controller` |
-| Account | Service account, API key, token, role assignment on `_all_resources_including_child_scopes` | `hga_controller` |
-| Account | Example tenant organization | `bu1` |
-| Tenant | Team projects | `team_a`, `team_b` |
-| Tenant | Controller role, service account, API key, token and role assignment | `hga_controller_bu1` (role, service account, API key and token) |
-
-The tenant resources are defined in [`business-units.tf`](business-units.tf).
-Stage 2 binds each spoke's own service account to the tenant role
-`hga_controller_<bu>` by name.
-
-## Outputs for stage 2
-
-| Output | Used for |
-|---|---|
-| `controller_token` (sensitive) | Secret `harness-api-key-secret` in `hga-system` |
-| `tenant_controller_tokens` (sensitive) | Secret `harness-api-key-<bu>` in `hga-system`, one per tenant |
-| `environment_id` | The hub agent's name `hga-<env>-hub` and identifier `hga_<env>_hub` |
-| `org_id`, `project_id` | The project the hub's AppProject `default` maps to |
-| `repo_url` | `https://github.com/<github_org>/harness-gitops.git`, the repository the hub's Argo CD follows |
-
-The Harness provider reads `HARNESS_ACCOUNT_ID` and
-`HARNESS_PLATFORM_API_KEY` from the environment. Set `account_id` in
-`terraform.tfvars` to the same account as `HARNESS_ACCOUNT_ID`. Stage 2
-expects the default workspace's local state at `terraform.tfstate` in this
-directory.
-
-## State holds secrets
-
-The service-account tokens are stored in state. Keep state and plans private.
-Git ignores local state and `terraform.tfvars`.
-
-## Delete the Harness resources
-
-Follow the [workshop teardown](../README.md#5-tear-down-the-workshop).
-Destroy Stage 1 after offboarding the agents and destroying the spoke and
-hub workspaces, so their controllers can use the Harness credentials during
-cleanup.
-
-## Already created by hand?
-
-If a workshop entity already exists in your test account, use the state that
-created it or verify it belongs to this workshop before importing it. For
-example, the workshop project imports by organization and ID.
+In Bash, enter the account ID and personal access token (PAT) at the prompts.
+The PAT is for provisioning. The controllers use their own service accounts.
 
 ```bash
-tofu import harness_platform_project.this gitops_reference/gitops_admin
+{
+  set +x
+  printf 'Harness account ID: '
+  IFS= read -r HARNESS_ACCOUNT_ID
+  printf 'Harness PAT: '
+  IFS= read -rs HARNESS_PLATFORM_API_KEY
+  printf '\n'
+  export HARNESS_ACCOUNT_ID HARNESS_PLATFORM_API_KEY
+  export TF_VAR_account_id="$HARNESS_ACCOUNT_ID"
+  unset TF_WORKSPACE
+}
 ```
+
+## New setup
+
+If reusing a compatible setup, [skip to state reuse](#reuse-an-existing-setup).
+For a new setup, the exported account ID supplies the required OpenTofu
+input. If using a local [terraform.tfvars](terraform.tfvars.example) file,
+confirm its `account_id` matches. File values take precedence.
+
+```bash
+tofu -chdir=workshop/1-harness-setup init &&
+  tofu -chdir=workshop/1-harness-setup workspace select default &&
+  tofu -chdir=workshop/1-harness-setup plan
+```
+
+Review the plan. Stop if names collide with existing resources or a shared
+environment would change. For the default setup, expect the following.
+
+| Scope | What to check |
+|---|---|
+| Account | Platform organization `gitops_reference`, admin project `gitops_admin` and controller identity `hga_controller` |
+| BU1 | Organization `bu1`, its configured projects and controller identity `hga_controller_bu1` |
+
+```bash
+tofu -chdir=workshop/1-harness-setup apply
+```
+
+Confirm the identities in Harness. Stage 2 uses the [outputs](outputs.tf)
+from the default workspace's local state. The hub controller uses
+`controller_token` at account scope. The [seed script](../2-clusters/k3d-openbao.sh)
+selects only `tenant_controller_tokens["bu1"]` for OpenBao and skips other
+organizations. Both spoke controllers use this one BU1 credential.
+
+## Reuse an existing setup
+
+Stage 2 reads the existing default workspace state without changing it.
+Use only a dedicated test setup for this Harness account. Confirm the BU1
+identity exists and the agent names are free. Seeding requires a nonempty
+string at `tenant_controller_tokens["bu1"]`. Never point the workshop at
+production state.
+
+If the state is outside `workshop/1-harness-setup/terraform.tfstate`, export
+`TF_VAR_stage1_state_path` with its absolute path in this shell. Keep the
+original state and ownership. Select the public Git repository in Stage 2.
+
+Continue with [Stage 2](../2-clusters/README.md). Keep state, saved plans,
+local inputs and credentials private throughout the workshop.

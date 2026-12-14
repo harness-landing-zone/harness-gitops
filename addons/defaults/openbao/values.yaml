@@ -1,14 +1,34 @@
-# OpenBao on the hub in dev mode, for the k3d proof only.
-#
-# Dev mode: one pod, in memory, no unsealing, a KV v2 engine mounted at
-# secret/, and the chart's published dev root token (server.dev.devRootToken,
-# left at its default). Everything stored is lost on restart.
-#
-# Going persistent replaces this file: server.standalone or server.ha with
-# dataStorage, an init and unseal procedure, and Kubernetes auth for ESO
-# instead of the root token.
+# Local k3d only. OpenBao generates a TLS CA and a dev root token at startup.
+# Trusted cluster and tenant credentials are provisioned outside Git.
+global:
+  tlsDisable: false
+injector:
+  enabled: false
 server:
   dev:
     enabled: true
-injector:
-  enabled: false
+    devRootToken: ""
+  extraArgs: -dev-tls
+  readinessProbe:
+    path: /v1/sys/health
+  service:
+    type: ClusterIP
+  networkPolicy:
+    enabled: true
+    ingress:
+      - from:
+          - podSelector: {}
+        ports:
+          - port: 8200
+            protocol: TCP
+      - from:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: external-secrets
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: external-secrets
+                app.kubernetes.io/instance: external-secrets
+        ports:
+          - port: 8200
+            protocol: TCP

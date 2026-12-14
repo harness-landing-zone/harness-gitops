@@ -1,0 +1,39 @@
+# Install the fleet registration ApplicationSets on the hub.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: fleet-registration
+  namespace: hga-hub-agent
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+    applicationsSync: create-update
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            fleet_member: hub-cluster
+  template:
+    metadata:
+      name: fleet-registration
+    spec:
+      project: platform-admin
+      destination:
+        name: '{{ .name }}'
+        namespace: hga-hub-agent
+      source:
+        repoURL: '{{ .metadata.annotations.repo_url }}'
+        targetRevision: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
+        path: fleet-registration/bootstrap
+        directory:
+          recurse: false
+      syncPolicy:
+        automated:
+          selfHeal: true
+          prune: false
+        retry:
+          limit: 100
+          backoff:
+            duration: 1m
