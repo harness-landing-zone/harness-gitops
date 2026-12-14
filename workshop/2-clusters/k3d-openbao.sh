@@ -7,6 +7,7 @@ workshop_dir=$(cd "$(dirname "$0")" && pwd)
 export KUBECONFIG="$HOME/.kube/config"
 hub_context=k3d-hga-hub
 hub_bao_mount=hub-eso
+hub_startup_timeout=600
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 kh() { kubectl --context "$hub_context" --request-timeout=25s "$@"; }
@@ -27,11 +28,58 @@ in_bao() {
 }
 bao() { in_bao bao "$@"; }
 
+hub_startup_status() {
+  kh -n hga-hub-agent get applications.argoproj.io -o json 2>/dev/null |
+    jq -r '
+      def symptom:
+        if test("x509|failed to verify certificate|certificate signed by unknown authority|certificate verification|tls handshake"; "i") then
+          "TLS failure while fetching or comparing the source"
+        elif test("connection refused|no route to host|deadline exceeded|i/o timeout|no such host"; "i") then
+          "source or repo-server connection failed or timed out"
+        elif test("failed to fetch|helm pull|index\\.yaml|chart.*not found|unknown revision|failed to list refs"; "i") then
+          "chart or Git source fetch failed"
+        elif test("no matches for kind|resource mapping not found|could not find the requested resource"; "i") then
+          "required API or CRD is not available"
+        else "see the Application condition in Argo CD" end;
+      [.items[] | select(.metadata.name | IN("fleet-bootstrap", "addons-hub-cluster",
+                                          "hub-cluster-openbao", "hub-cluster-external-secrets"))]
+      | if length == 0 then "No hub bootstrap or add-on Applications are present."
+        else .[] | .metadata.name as $name |
+          "\($name): sync=\(.status.sync.status // "Pending"), health=\(.status.health.status // "Pending"), operation=\(.status.operationState.phase // "none")",
+          (.status.conditions[]? | select(.type | endswith("Error")) |
+            "  \($name) \(.type): \((.message // "") | symptom)"),
+          (.status.operationState | select(.phase == "Failed" or .phase == "Error") |
+            "  \($name) sync operation: \((.message // "") | symptom)")
+        end' >&2 || echo 'Could not read hub Argo CD Application status.' >&2
+  kh -n openbao get pod openbao-0 -o json 2>/dev/null |
+    jq -r '
+      "openbao/openbao-0: phase=\(.status.phase // "Pending")",
+      (.status.conditions[]? | select(.status != "True" and .reason != null) | "  \(.type): \(.reason)"),
+      ((.status.initContainerStatuses[]?, .status.containerStatuses[]?) |
+        select(.state.waiting.reason != null) | "  \(.name): \(.state.waiting.reason)")' >&2 ||
+    echo 'Pod openbao/openbao-0 has not been created or could not be read.' >&2
+}
+
+wait_for_hub() {
+  local deadline=$1 description=$2 remaining
+  shift 2
+  remaining=$((deadline - SECONDS))
+  if ((remaining > 0)); then
+    printf 'Waiting up to %ss for %s.\n' "$remaining" "$description"
+    if kubectl --context "$hub_context" --request-timeout="${remaining}s" wait --timeout="${remaining}s" "$@" >/dev/null 2>&1; then
+      return
+    fi
+  fi
+  hub_startup_status
+  fail "Hub OpenBao setup stopped while waiting for $description."
+}
+
 wait_for_bao() {
-  kh wait --for=create namespace/openbao --timeout=180s >/dev/null
-  kh -n openbao wait --for=create pod/openbao-0 --timeout=180s >/dev/null
-  kh -n openbao wait --for=condition=Ready pod/openbao-0 --timeout=180s >/dev/null
-  bao status </dev/null >/dev/null || fail 'OpenBao TLS is not ready.'
+  local deadline=$1
+  wait_for_hub "$deadline" 'namespace/openbao to be created' --for=create namespace/openbao
+  wait_for_hub "$deadline" 'pod openbao/openbao-0 to be created' -n openbao --for=create pod/openbao-0
+  wait_for_hub "$deadline" 'pod openbao/openbao-0 to be Ready' -n openbao --for=condition=Ready pod/openbao-0
+  bao status </dev/null >/dev/null || fail 'Pod openbao/openbao-0 is Ready, but the OpenBao TLS health check using the generated dev CA failed.'
 }
 
 enable_auth() {
@@ -57,8 +105,8 @@ write_policy() {
 }
 
 prepare_hub() {
-  local reviewer
-  wait_for_bao
+  local reviewer deadline=$((SECONDS + hub_startup_timeout))
+  wait_for_bao "$deadline"
   in_bao sh -ec 'cat "$BAO_CACERT"' </dev/null |
     jq -eRs 'select(startswith("-----BEGIN CERTIFICATE-----") and contains("-----END CERTIFICATE-----")) |
       {apiVersion:"v1",kind:"ConfigMap",metadata:{name:"openbao-demo-ca",namespace:"openbao"},data:{"ca.crt":.}}' |
@@ -98,9 +146,12 @@ YAML
 
   # The add-on owns the store. Verify its contract without waiting for a spoke
   # or a secret delivered through the store.
-  kh wait --for=create crd/clustersecretstores.external-secrets.io --timeout=180s >/dev/null
-  kh wait --for=condition=Established crd/clustersecretstores.external-secrets.io --timeout=180s >/dev/null
-  kh wait --for=create clustersecretstore.external-secrets.io/hub-openbao --timeout=180s >/dev/null
+  wait_for_hub "$deadline" 'CRD clustersecretstores.external-secrets.io to be created' \
+    --for=create crd/clustersecretstores.external-secrets.io
+  wait_for_hub "$deadline" 'CRD clustersecretstores.external-secrets.io to be Established' \
+    --for=condition=Established crd/clustersecretstores.external-secrets.io
+  wait_for_hub "$deadline" 'ClusterSecretStore hub-openbao to be created' \
+    --for=create clustersecretstore.external-secrets.io/hub-openbao
   kh get clustersecretstore.external-secrets.io hub-openbao -o json |
     jq -e '
       .spec.conditions==[{namespaces:["hga-hub-agent"]}] and
@@ -110,7 +161,8 @@ YAML
         .auth.kubernetes.mountPath=="hub-eso" and .auth.kubernetes.role=="hub-secret-store" and
         .auth.kubernetes.serviceAccountRef=={name:"hub-eso-openbao",namespace:"hga-hub-agent",audiences:["hub-eso"]})
     ' >/dev/null || fail 'GitOps must install the workshop hub-openbao store with TLS and hub-eso Kubernetes auth.'
-  kh -n external-secrets wait --for=create deployment -l app.kubernetes.io/name=external-secrets --timeout=180s >/dev/null
+  wait_for_hub "$deadline" 'the External Secrets controller Deployment in external-secrets to be created' \
+    -n external-secrets --for=create deployment -l app.kubernetes.io/name=external-secrets
   kh -n external-secrets get deployment -l app.kubernetes.io/name=external-secrets -o json |
     jq -e 'any(.items[].spec.template.spec.containers[];
       any(.env[]?; .name=="VAULT_TLS_SERVER_NAME" and .value=="localhost"))' >/dev/null ||
@@ -226,7 +278,7 @@ seed_bu1_key() {
   [[ -r $state_path ]] || fail 'The Stage 1 local state path is unreadable.'
   stage1_bu1_key "$state_path" >/dev/null ||
     fail 'The Stage 1 tenant_controller_tokens output must contain a nonempty bu1 string.'
-  wait_for_bao
+  wait_for_bao "$((SECONDS + hub_startup_timeout))"
   if stage1_bu1_key "$state_path" | bao kv put -cas=0 -mount=secret "$key_path" - >/dev/null; then
     echo 'Seeded the bu1 controller key.'
   elif { stage1_bu1_key "$state_path" && bao kv get -format=json -mount=secret "$key_path" </dev/null; } |
