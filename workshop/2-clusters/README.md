@@ -56,7 +56,8 @@ tofu -chdir=workshop/2-clusters workspace select hub &&
 
 [hub.tf](hub.tf) installs the controller, the account agent with Argo CD and
 the hub bootstrap resources. The workshop configures the CA and Kubernetes
-authentication for the `hub-secret-store` role at `hub-eso`.
+authentication for the `hub-secret-store` role at `hub-eso`. If the apply
+[reports a timeout](#if-hub-bootstrap-times-out), diagnose it before continuing.
 
 The seed step writes only the BU1 key to `orgs/bu1/harness` as `api_key`.
 A matching value is safe to reuse. Seeding stops if the Stage 1 entry is
@@ -95,14 +96,14 @@ kubectl --context k3d-hga-hub -n hga-hub-agent get applications \
   -o 'custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,PATHS:.spec.sources[*].path,ERROR:.status.conditions[*].message'
 ```
 
-- **Startup RPC refusal.** On the first attempt, `fleet-bootstrap` initially
-  could not reach the Argo CD repo-server. It recovered once the service
-  started. Check the current sync status before acting on an old error.
+- **Startup RPC refusal.** On the first run, `fleet-bootstrap` recovered
+  after the Argo CD repo-server initially refused a connection. Check the
+  current sync status before acting on an old error.
 - **Add-on TLS failure.** A separate certificate error fetching public Helm
   indexes prevented ESO and OpenBao from being created. A synced root alone
   cannot confirm the add-ons are running. If Argo CD still requests an
-  index, check the pushed revision and the add-on source paths under
-  `charts/`. Keep TLS verification enabled.
+  index, verify the pushed revision and look for `charts/external-secrets`
+  and `charts/openbao` in the source paths. Keep TLS verification enabled.
 
 ## Add and verify a spoke
 

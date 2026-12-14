@@ -118,10 +118,11 @@ from the configured public Git revision. Use the same revision in both places.
 | `charts/external-secrets` | `2.15.0` | Hub and spokes |
 | `charts/openbao` | `0.30.8` (OpenBao `2.7.3`) | Hub only |
 
-Vendoring removes the need to fetch public Helm indexes during bootstrap.
-The clusters still need registry access to pull container images.
+[Package sources and checksums](../charts/VENDORED-ADDONS) record the
+upstream versions. Bootstrap needs no public Helm index. The clusters
+still need registry access to pull container images.
 
-The local charts use public release versions. `agent-onboarding` `0.1.1`
-matches the tested reference. `application-sets` `0.1.1` uses explicit spoke
-prefixes and public sources. `fleet-secret` `0.1.0` covers remote registration
-and org-key delivery. `hub-bootstrap` `0.1.0` provides the public Git bootstrap.
+The workshop also uses `hub-bootstrap` `0.1.0` for the root ApplicationSet,
+`application-sets` `0.1.1` for the catalogues, `fleet-secret` `0.1.0` for
+cluster registration and org-key delivery, and `agent-onboarding` `0.1.1`
+for the spoke agent resources.
