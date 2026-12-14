@@ -18,7 +18,7 @@ addonValueFiles:
 
 applicationSets:
 
-  # External Secrets Operator on the hub, from the upstream chart (pinned):
+  # External Secrets Operator on the hub, from the chart in Git.
   # hub-cluster-external-secrets, namespace external-secrets.
   external-secrets:
     selector:
@@ -34,9 +34,8 @@ applicationSets:
       - CreateNamespace=true
       # The ESO CRDs exceed the client-side annotation limit.
       - ServerSideApply=true
-    chartRepository: https://charts.external-secrets.io
-    chartName: external-secrets
-    defaultVersion: 2.15.0
+    path: charts/external-secrets
+    releaseName: external-secrets
     valuesObject:
       extraEnv:
         - name: VAULT_TLS_SERVER_NAME
@@ -57,8 +56,7 @@ applicationSets:
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
-    chartRepository: https://openbao.github.io/openbao-helm
-    chartName: openbao
-    defaultVersion: 0.30.8
+    path: charts/openbao
+    releaseName: openbao
     additionalSources:
       - path: addons/openbao-store

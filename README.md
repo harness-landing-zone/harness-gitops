@@ -3,7 +3,8 @@
 Platform Engineering uses one hub to register clusters and install shared
 infrastructure. Each spoke runs a namespaced GitOps agent with Argo CD and
 its own runtime token. The local workshop starts with **Staging**. **Prod**
-is an optional second test cluster in the same Harness organization, `bu1`.
+is an optional second test cluster. Both use the Harness organization
+**Business Unit 1** (identifier `bu1`).
 
 [Reference Architecture 1](docs/architecture.md) · [Run the workshop](workshop/README.md) · [Open the diagram](docs/diagrams/platform.svg)
 

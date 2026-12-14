@@ -36,13 +36,21 @@ Check the local tools, memory allocation and bridge before provisioning.
 ## Create and verify the hub
 
 Check `revision` and the optional `repo_url` in [hub.yaml](cluster-values/hub.yaml)
-against the public repository and branch or commit you pushed. Review
-each plan before confirming the apply.
+against the public repository and branch or commit you pushed. Confirm the
+checkout and Git revision both include the [vendored charts](../../docs/architecture.md#chart-versions).
 
 ```bash
 tofu -chdir=workshop/2-clusters init &&
   tofu -chdir=workshop/2-clusters workspace select -or-create hub &&
-  tofu -chdir=workshop/2-clusters plan &&
+  tofu -chdir=workshop/2-clusters plan
+```
+
+**Review the hub plan before applying.** Check the workspace, target cluster
+and local chart paths. Stop if the plan affects another environment. The
+apply command generates a new plan, so review it again before confirming.
+
+```bash
+tofu -chdir=workshop/2-clusters workspace select hub &&
   tofu -chdir=workshop/2-clusters apply
 ```
 
@@ -56,21 +64,45 @@ missing, empty or of the wrong type. It also refuses to overwrite a different
 key in OpenBao. Check the account and state path before retrying. Keep key
 values out of logs.
 
+### Check readiness before Staging
+
 ```bash
 hub=k3d-hga-hub
 kubectl --context "$hub" -n hga-hub-agent wait --for=condition=Healthy \
   harnessgitopsagents.gitops.harness.io/hga-test-hub --timeout=10m
 kubectl --context "$hub" -n hga-hub-agent get applications \
   -o 'custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status,GIT:.status.sync.revision,REVISIONS:.status.sync.revisions'
+kubectl --context "$hub" -n external-secrets wait --for=condition=Available \
+  deployment -l app.kubernetes.io/name=external-secrets --timeout=5m
+kubectl --context "$hub" -n openbao wait --for=condition=Ready pod/openbao-0 --timeout=5m
 kubectl --context "$hub" wait --for=condition=Ready \
   clustersecretstore/hub-openbao --timeout=5m
 ```
 
-Expect `fleet-bootstrap`, `addons-hub-cluster`, `fleet-registration`,
-`hub-cluster-external-secrets` and `hub-cluster-openbao` to sync. Check
-`hga_test_hub` is connected at account scope in Harness. A
-`member-spoke-staging` Application can appear before its connection is
-available. Wait for the store to be Ready before provisioning Staging.
+Proceed only after the hub apply succeeds, all waits pass and Harness shows
+`hga_test_hub` connected at account scope. Check that `fleet-bootstrap`,
+`addons-hub-cluster`, `fleet-registration`, `hub-cluster-external-secrets`
+and `hub-cluster-openbao` are Synced at the intended Git revision.
+`member-spoke-staging` can wait for the connection until Staging exists.
+
+### If hub bootstrap times out
+
+Check the Applications before retrying. A timeout while waiting for OpenBao
+may be the first error OpenTofu reports even when Argo CD failed earlier.
+
+```bash
+kubectl --context k3d-hga-hub -n hga-hub-agent get applications \
+  -o 'custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,PATHS:.spec.sources[*].path,ERROR:.status.conditions[*].message'
+```
+
+- **Startup RPC refusal.** On the first attempt, `fleet-bootstrap` initially
+  could not reach the Argo CD repo-server. It recovered once the service
+  started. Check the current sync status before acting on an old error.
+- **Add-on TLS failure.** A separate certificate error fetching public Helm
+  indexes prevented ESO and OpenBao from being created. A synced root alone
+  cannot confirm the add-ons are running. If Argo CD still requests an
+  index, check the pushed revision and the add-on source paths under
+  `charts/`. Keep TLS verification enabled.
 
 ## Add and verify a spoke
 

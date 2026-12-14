@@ -44,7 +44,7 @@ environment would change. For the default setup, expect the following.
 | Scope | What to check |
 |---|---|
 | Account | Platform organization `gitops_reference`, admin project `gitops_admin` and controller identity `hga_controller` |
-| BU1 | Organization `bu1`, its configured projects and controller identity `hga_controller_bu1` |
+| Organization | **Business Unit 1** (identifier `bu1`), its configured projects and controller identity `hga_controller_bu1` |
 
 ```bash
 tofu -chdir=workshop/1-harness-setup apply

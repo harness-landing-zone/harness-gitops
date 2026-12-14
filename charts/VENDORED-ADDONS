@@ -1,0 +1,31 @@
+Upstream Helm packages and SHA-256 digests from the official Helm indices.
+The workshop and Argo CD render the extracted charts from Git.
+
+OpenBao 0.30.8
+  Package https://github.com/openbao/openbao-helm/releases/download/openbao-0.30.8/openbao-0.30.8.tgz
+  Index https://openbao.github.io/openbao-helm/index.yaml
+  SHA-256 a1a202d6300de36b3be9d924d52ba7dd24c6a1c7cd5b660b9bbda975f725f02b
+  LICENSE from the openbao-0.30.8 tag.
+
+External Secrets 2.15.0
+  Package https://github.com/external-secrets/external-secrets/releases/download/helm-chart-2.15.0/external-secrets-2.15.0.tgz
+  Index https://charts.external-secrets.io/index.yaml
+  SHA-256 ed94d41cc67e392ea45e370345eb491b0fdc21387f1aaaefcf8e2e6c85089e1d
+  Includes bitwarden-sdk-server v0.6.0. LICENSE files come from the
+  helm-chart-2.15.0 and bitwarden-sdk-server v0.6.0 tags.
+
+Harness gitops-helm 1.3.0
+  Package https://harness.github.io/gitops-helm/gitops-helm-1.3.0.tgz
+  Index https://harness.github.io/gitops-helm/index.yaml
+  SHA-256 81cc6dc143fd9ef33b7aab0f4b556aeb98f719bec77dfecceb0ea34f2a28d1c1
+  Includes Argo CD 9.0.0 and Redis HA 4.33.7, with LICENSE files from the
+  argo-cd-9.0.0 and redis-ha-4.33.7 tags. The Harness archive ships no top-level LICENSE.
+
+Harness GitOps Agent controller 0.1.1
+  Package https://harness.github.io/gitops-helm/harness-gitops-agent-controller-0.1.1.tgz
+  Index https://harness.github.io/gitops-helm/index.yaml
+  SHA-256 c853c63ba62529005a8f17658cbf6c66790802adeca1a7757c89608923eeb6e3
+  Reuses the existing verified chart. The upstream archive has no dependencies or LICENSE.
+
+The OpenBao and Bitwarden SDK Server unit-test directories were omitted.
+Helm test hooks under templates/ are preserved.

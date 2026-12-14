@@ -2,7 +2,7 @@
 
 Bring up a k3d hub and a Staging spoke. Confirm that the spoke's agent is
 healthy in Kubernetes and connected in Harness before adding optional Prod.
-Both spokes use the same test organization, `bu1`.
+Both spokes use the Harness organization **Business Unit 1** (identifier `bu1`).
 
 [View the Staging first workflow and architecture](../docs/diagrams/platform.svg)
 
@@ -19,8 +19,10 @@ Both spokes use the same test organization, `bu1`.
   Git over HTTPS without credentials. Set `revision` in
   [hub.yaml](2-clusters/cluster-values/hub.yaml) to the published branch or
   commit containing these files. Check `git rev-parse HEAD` against the
-  revision you intend to test. Do not rely on unpushed edits or assume
-  `main` already includes the workshop.
+  revision you intend to test. OpenTofu installs the hub charts from your
+  checkout. Argo CD needs the [vendored charts](../docs/architecture.md#chart-versions)
+  in the pushed revision. No public Helm index is required. Allow registry
+  access for container images.
 - To activate Prod later, use a public branch you control. For a fork,
   set `repo_url` in that same hub file to
   `https://github.com/<owner>/harness-gitops.git`. Stage 2 defaults to
@@ -110,17 +112,20 @@ tofu -chdir=workshop/2-clusters workspace select "$spoke" &&
 
 ### Remove the hub
 
-With every spoke offboarded, remove the `hub-admin` reference declared
-in [hub.tf](2-clusters/hub.tf) from the hub's `hga-hub-agent` namespace.
-Wait for its deletion before removing the account agent. The command below
-assumes the default `test` environment.
+After offboarding the spokes, delete the `hub-admin` mapping declared in
+[hub.tf](2-clusters/hub.tf). It references the hub agent, so its deletion
+must finish first. Keep the controller running. These commands assume the
+default `test` environment.
 
 ```bash
 kubectl --context k3d-hga-hub -n hga-hub-agent delete \
-  harnessgitopsagents.gitops.harness.io/hga-test-hub --wait=true --timeout=5m
+  harnessgitopsprojectmappings.gitops.harness.io/hub-admin --wait=true --timeout=5m &&
+  kubectl --context k3d-hga-hub -n hga-hub-agent delete \
+    harnessgitopsagents.gitops.harness.io/hga-test-hub --wait=true --timeout=5m
 ```
 
-Confirm the account agent is gone in Harness before destroying the hub.
+Confirm the mapping and account agent are gone in Harness before destroying
+the hub.
 
 ```bash
 tofu -chdir=workshop/2-clusters workspace select hub &&
