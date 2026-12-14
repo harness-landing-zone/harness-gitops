@@ -16,6 +16,7 @@
   "policy" (list "poddisruptionbudgets")
 }}
 {{- range $namespace := $namespaces }}
+{{- $deployer := printf "%s-deployer" $namespace }}
 {{- if or (gt (len $namespace) 63) (not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $namespace)) (not (hasSuffix (printf "-%s" $environment) $namespace)) }}
 {{- fail (printf "access namespace %q must be a team DNS label ending in -%s" $namespace $environment) }}
 {{- end }}
@@ -35,14 +36,14 @@ metadata:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: workload-deployer
+  name: {{ $deployer | quote }}
   namespace: {{ $namespace | quote }}
 automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: workload-deployer
+  name: {{ $deployer | quote }}
   namespace: {{ $namespace | quote }}
 rules:
   - apiGroups: [""]
@@ -57,14 +58,14 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: workload-deployer
+  name: {{ $deployer | quote }}
   namespace: {{ $namespace | quote }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: workload-deployer
+  name: {{ $deployer | quote }}
 subjects:
   - kind: ServiceAccount
-    name: workload-deployer
+    name: {{ $deployer | quote }}
     namespace: {{ $namespace | quote }}
 {{- end }}
