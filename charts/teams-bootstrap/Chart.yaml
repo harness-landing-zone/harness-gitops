@@ -1,10 +1,5 @@
 apiVersion: v2
 name: teams-bootstrap
-description: >-
-  The teams of one GitOps agent: per team its namespaces, the AppProject that
-  fences it and its Harness project mapping. For a hub-managed spoke the
-  mapping (with a deny-all placeholder AppProject) is on the hub and the rest
-  on the spoke.
-  Team resources can be managed separately from the agent.
+description: Creates approved team namespaces and namespace-bound workload deployers.
 type: application
-version: 0.1.0
+version: 0.2.0

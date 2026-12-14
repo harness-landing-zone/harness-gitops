@@ -63,6 +63,9 @@ spec:
               - name: applicationSets.org-key.selector.matchLabels.name
                 value: '{{ .name }}'
                 forceString: true
+              - name: applicationSets.team-access.selector.matchLabels.name
+                value: '{{ .name }}'
+                forceString: true
       syncPolicy:
         automated:
           selfHeal: true

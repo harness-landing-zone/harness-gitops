@@ -1,0 +1,70 @@
+{{- $tenant := required "tenant is required for access" .Values.tenant }}
+{{- $environment := required "environment is required for access" .Values.environment }}
+{{- $namespaces := .Values.namespaces }}
+{{- if or (not (kindIs "slice" $namespaces)) (not $namespaces) }}
+{{- fail "namespaces must list the approved namespaces" }}
+{{- end }}
+{{- if ne (len $namespaces) (len (uniq $namespaces)) }}
+{{- fail "namespaces must not contain duplicates" }}
+{{- end }}
+{{- $workloads := dict
+  "" (list "configmaps" "services" "persistentvolumeclaims")
+  "apps" (list "deployments" "replicasets" "statefulsets" "daemonsets")
+  "batch" (list "jobs" "cronjobs")
+  "networking.k8s.io" (list "ingresses" "networkpolicies")
+  "autoscaling" (list "horizontalpodautoscalers")
+  "policy" (list "poddisruptionbudgets")
+}}
+{{- range $namespace := $namespaces }}
+{{- if or (gt (len $namespace) 63) (not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $namespace)) (not (hasSuffix (printf "-%s" $environment) $namespace)) }}
+{{- fail (printf "access namespace %q must be a team DNS label ending in -%s" $namespace $environment) }}
+{{- end }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace | quote }}
+  labels:
+    tenant: {{ $tenant | quote }}
+    environment: {{ $environment | quote }}
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    helm.sh/resource-policy: keep
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: workload-deployer
+  namespace: {{ $namespace | quote }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: workload-deployer
+  namespace: {{ $namespace | quote }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list", "watch"]
+  {{- range $group, $resources := $workloads }}
+  - apiGroups: [{{ $group | quote }}]
+    resources: {{ toJson $resources }}
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: workload-deployer
+  namespace: {{ $namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: workload-deployer
+subjects:
+  - kind: ServiceAccount
+    name: workload-deployer
+    namespace: {{ $namespace | quote }}
+{{- end }}

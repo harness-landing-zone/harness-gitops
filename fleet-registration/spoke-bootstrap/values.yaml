@@ -134,3 +134,34 @@ applicationSets:
               remoteKey: '{{ .metadata.annotations.harness_api_key_path }}'
               server: '{{ .openbao.server }}'
               caConfigMap: '{{ .openbao.caConfigMap }}'
+
+  team-access:
+    name: '{{ .name }}-team-access'
+    gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
+    selector:
+      matchLabels:
+        fleet_member: spoke
+        enable_agents: "true"
+        enable_workload_access: "true"
+      matchExpressions:
+        - key: tenant
+          operator: Exists
+        - key: environment
+          operator: Exists
+    destination:
+      namespace: workload-agent
+    syncOptions: [ServerSideApply=true]
+    sources:
+      - ref: values
+      - path: charts/teams-bootstrap
+        helm:
+          releaseName: workload-team-access
+          valueFiles:
+            - '$values/{{ .path.path }}/{{ .path.filename }}'
+          parameters:
+            - name: tenant
+              value: '{{ .metadata.labels.tenant }}'
+              forceString: true
+            - name: environment
+              value: '{{ .metadata.labels.environment }}'
+              forceString: true

@@ -52,9 +52,12 @@ namespaces, role-based access control (RBAC) and offboarding.
 | Spoke `hga-system` | ESO supplies the BU1 key to the Harness GitOps Agent controller. It reconciles the [agent resource](../charts/agent-onboarding/templates/harness.yaml) locally, so the runtime token stays on the spoke. |
 | Spoke `workload-agent` | [Runtime defaults](../fleet-registration/spoke-bootstrap/agents/default/agents.yaml) disable cluster roles and the implicit in-cluster destination. A [local Role](../charts/agent-onboarding/templates/agent-rbac.yaml) lets the agent watch Deployments and StatefulSets in its namespace for health checks. |
 
-**The handoff is a healthy, registered agent.** The [default AppProject](../charts/agent-onboarding/templates/appprojects.yaml)
-allows no sources or destinations. Workload delivery would require separate
-authorization for destinations, namespaces and permissions.
+[Platform team access](../fleet-registration/spoke-bootstrap/workloads/)
+creates the approved namespaces and a separate deployer in each namespace
+on an opted-in spoke. The
+[default AppProject](../charts/agent-onboarding/templates/appprojects.yaml)
+allows no sources or destinations. Repository registration, workload
+destinations, team AppProjects and delivery are later steps.
 
 ## Where credentials belong
 
@@ -124,5 +127,5 @@ still need registry access to pull container images.
 
 The workshop also uses `hub-bootstrap` `0.1.0` for the root ApplicationSet,
 `application-sets` `0.1.1` for the catalogues, `fleet-secret` `0.1.0` for
-cluster registration and org-key delivery, and `agent-onboarding` `0.1.1`
-for the spoke agent resources.
+cluster registration and org-key delivery, `teams-bootstrap` `0.2.0` for
+namespace access, and `agent-onboarding` `0.1.1` for the spoke agent resources.
