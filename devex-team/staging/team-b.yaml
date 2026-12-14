@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: team-b
+  namespace: workload-agent
+spec:
+  description: Team B Staging
+  sourceRepos:
+    - https://github.com/harness-landing-zone/harness-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc.cluster.local
+      namespace: team-b-staging
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
+---
+apiVersion: gitops.harness.io/v1alpha1
+kind: HarnessGitopsProjectMapping
+metadata:
+  name: team-b
+  namespace: workload-agent
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  agentRef:
+    name: spoke-staging
+  appProject: team-b
+  projectId: team_b
+  autoCreateServiceEnv: false
