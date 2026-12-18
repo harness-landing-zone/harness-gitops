@@ -137,6 +137,8 @@ applicationSets:
 
   team-access:
     name: '{{ .name }}-team-access'
+    # Review project and deployer bindings together before granting access.
+    manualSync: true
     gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
     selector:
       matchLabels:
@@ -159,6 +161,12 @@ applicationSets:
           valueFiles:
             - '$values/{{ .path.path }}/{{ .path.filename }}'
           parameters:
+            - name: agentName
+              value: '{{ .name }}'
+              forceString: true
+            - name: repoURL
+              value: '{{ .metadata.annotations.repo_url }}'
+              forceString: true
             - name: tenant
               value: '{{ .metadata.labels.tenant }}'
               forceString: true

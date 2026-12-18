@@ -7,10 +7,29 @@ Argo CD can impersonate the designated deployer in each approved team namespace.
 {{- if ne .Release.Namespace "workload-agent" }}
 {{- fail "workload-destination must be installed in workload-agent" }}
 {{- end }}
-{{- $environment := required "environment is required for workload-destination" .Values.environment }}
-{{- $namespaces := .Values.namespaces }}
-{{- if or (not (kindIs "slice" $namespaces)) (not $namespaces) }}
-{{- fail "namespaces must list the approved workload namespaces" }}
+{{- $_ := required "environment is required for workload-destination" .Values.environment }}
+{{- if or (not (kindIs "slice" .Values.teams)) (not .Values.teams) }}
+{{- fail "teams must list the approved teams" }}
+{{- end }}
+{{- $namespaces := list }}
+{{- $seenTeams := dict }}
+{{- range $team := .Values.teams }}
+{{- $name := required "each team needs a name" $team.name }}
+{{- if not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $name) }}
+{{- fail (printf "invalid team name %q" $name) }}
+{{- end }}
+{{- if hasKey $seenTeams $name }}{{ fail (printf "duplicate team %q" $name) }}{{ end }}
+{{- $_ := set $seenTeams $name true }}
+{{- if or (not (kindIs "slice" $team.namespaces)) (not $team.namespaces) }}
+{{- fail (printf "%s must list at least one namespace" $name) }}
+{{- end }}
+{{- range $namespace := $team.namespaces }}
+{{- if or (not (kindIs "string" $namespace)) (gt (len $namespace) 63) (not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $namespace)) }}
+{{- fail (printf "invalid team namespace %q" $namespace) }}
+{{- end }}
+{{- if not (hasPrefix (printf "%s-" $name) $namespace) }}{{ fail (printf "%s must start with %s-" $namespace $name) }}{{ end }}
+{{- $namespaces = append $namespaces $namespace }}
+{{- end }}
 {{- end }}
 {{- if ne (len $namespaces) (len (uniq $namespaces)) }}
 {{- fail "namespaces must not contain duplicates" }}
@@ -152,9 +171,6 @@ spec:
         clusterResources: "false"
         config: '{"bearerToken":"{{`{{ .token }}`}}","tlsClientConfig":{"caData":"{{`{{ .ca | b64enc }}`}}"}}'
 {{- range $namespace := $namespaces }}
-{{- if or (not (kindIs "string" $namespace)) (gt (len $namespace) 63) (not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $namespace)) (not (hasSuffix (printf "-%s" $environment) $namespace)) }}
-{{- fail (printf "workload namespace %q must be a team DNS label ending in -%s" $namespace $environment) }}
-{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

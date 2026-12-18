@@ -1,37 +1,28 @@
+# Each entry selects a namespace allowed by Team B's AppProject.
 apiVersion: argoproj.io/v1alpha1
-kind: AppProject
+kind: ApplicationSet
 metadata:
-  name: team-b
+  name: team-b-staging
   namespace: workload-agent
 spec:
-  description: Team B Staging
-  sourceRepos:
-    - https://github.com/harness-landing-zone/harness-gitops.git
-  destinations:
-    - server: https://kubernetes.default.svc.cluster.local
-      namespace: team-b-staging
-  destinationServiceAccounts:
-    - server: https://kubernetes.default.svc.cluster.local
-      namespace: team-b-staging
-      defaultServiceAccount: team-b-staging-deployer
-  clusterResourceWhitelist: []
-  namespaceResourceWhitelist:
-    - group: apps
-      kind: Deployment
-    - group: ""
-      kind: Service
----
-apiVersion: gitops.harness.io/v1alpha1
-kind: HarnessGitopsProjectMapping
-metadata:
-  name: team-b
-  namespace: workload-agent
-  annotations:
-    argocd.argoproj.io/sync-options: Delete=false
-    argocd.argoproj.io/sync-wave: "1"
-spec:
-  agentRef:
-    name: spoke-staging
-  appProject: team-b
-  projectId: team_b
-  autoCreateServiceEnv: false
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        # Team B is onboarded and has no sample workload.
+        elements: []
+  template:
+    metadata:
+      name: 'team-b-staging-{{ .name }}'
+    spec:
+      project: team-b
+      source:
+        repoURL: https://github.com/harness-landing-zone/harness-gitops.git
+        targetRevision: feat/ra-architecture
+        path: '{{ .path }}'
+      destination:
+        server: https://kubernetes.default.svc.cluster.local
+        namespace: '{{ .namespace }}'

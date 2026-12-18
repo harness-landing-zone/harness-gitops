@@ -1,5 +1,5 @@
 apiVersion: v2
 name: teams-bootstrap
-description: Creates approved team namespaces and namespace-bound workload deployers.
+description: Creates team namespaces, deployers, Argo CD projects and Harness project mappings.
 type: application
-version: 0.2.0
+version: 0.3.0

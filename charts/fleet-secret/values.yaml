@@ -1,5 +1,4 @@
 # Sets the default mode and configuration for Fleet Secret releases.
-# Use a list of namespaces for workload-destination mode.
 mode: remote
 cluster:
   name: ""
@@ -11,7 +10,10 @@ secretStore: hub-openbao
 # Explicit OpenBao path for server, caData and token, such as clusters/spoke-staging.
 remoteKey: ""
 refreshInterval: 1m
+# Remote registration accepts a comma-separated namespace filter.
 namespaces: ""
+# Workload destinations use the same teams as the teams-bootstrap chart.
+teams: []
 clusterResources: ""
 labels: {}
 annotations: {}

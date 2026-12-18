@@ -64,23 +64,31 @@ key stays on the hub, and Git stores only the reference to the organisation key.
 In the [Staging example](../../fleet-registration/spoke-bootstrap/workloads/README.md),
 the spoke bootstrap supplies the mode, cluster name and environment. The
 [team access file](../../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
-supplies the namespaces. Together they give Helm these values.
+supplies the same team list used by the team chart. Together they give Helm these values.
 
 ```yaml
 mode: workload-destination
 cluster:
   name: spoke-staging
 environment: staging
-namespaces:
-  - team-a-staging
-  - team-b-staging
+teams:
+  - name: team-a
+    harnessProjectId: team_a
+    namespaces:
+      - team-a-staging
+      - team-a-test
+  - name: team-b
+    harnessProjectId: team_b
+    namespaces:
+      - team-b-staging
+      - team-b-test
 ```
 
 1. **Validate the destination.** `.Release.Namespace` is where Helm installs
    the resources for Argo CD. This template requires `workload-agent`.
-   `.Values.namespaces` lists the team namespaces where applications run.
-   Helm stops if the list is empty, contains duplicates or includes a name
-   that does not match the environment, such as `team-a-prod` in Staging.
+   Helm combines the explicit namespace lists into one connection for the
+   spoke. It rejects empty lists, duplicates and names outside the team
+   prefix. Only the team chart uses the Harness project IDs.
 2. **Create the connection identity.** Kubernetes fills the destination
    service account’s token Secret with a token and the cluster CA certificate.
    The chart declares the Secret without storing credentials in Git.

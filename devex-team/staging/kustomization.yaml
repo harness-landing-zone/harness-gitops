@@ -3,4 +3,3 @@ kind: Kustomization
 resources:
   - team-a.yaml
   - team-b.yaml
-  - team-a-application.yaml

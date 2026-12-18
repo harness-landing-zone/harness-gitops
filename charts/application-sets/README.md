@@ -77,9 +77,9 @@ file produces an Application for that cluster.
 For example, `team-access` looks for
 `fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml`.
 For Staging, the [matching file](../../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
-lists the approved team namespaces. If the ApplicationSet exists but no
-Application appears, check both the cluster labels and the file at the
-configured Git revision.
+lists the teams, their Harness project IDs and their approved namespaces.
+If the ApplicationSet exists but no Application appears, check both the
+cluster labels and the file at the configured Git revision.
 
 ## Sources and sync behaviour
 
@@ -88,8 +88,9 @@ configured Git revision.
   Use `sources` for explicit Argo CD sources, as in the example. Helm rejects
   entries that combine `sources` with either shorthand.
 - **Sync.** By default, Argo CD syncs changes automatically and corrects drift.
-  Pruning is disabled. The [DevEx bootstrap](../../devex-team/README.md)
-  sets `manualSync: true` so Platform can review the manifests before syncing.
+  Pruning is disabled. [Team Access](../../fleet-registration/spoke-bootstrap/workloads/README.md)
+  and the [DevEx bootstrap](../../devex-team/README.md) use `manualSync: true`
+  so Platform can review the manifests before syncing.
 - **Removal.** The default `create-update` policy keeps existing Applications
   when a cluster stops matching. Removing a label or file does not offboard
   a spoke. Follow the [workshop teardown](../../workshop/README.md#teardown).

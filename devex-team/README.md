@@ -1,49 +1,63 @@
-# DevEx Staging example
+# DevEx on Staging
 
-DevEx owns the AppProjects, Harness project mappings and Application in
-[staging/](staging/). [apps/team-a/staging/](apps/team-a/staging/) holds the
-sample workload. The two paths model separate repositories in the public
-workshop. Platform owns the spoke bootstrap, repository registration,
-namespace access and deployment identities.
+DevEx requests team access through a pull request to the
+[Staging team list](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml).
+Platform Engineering reviews the request and uses the
+[team chart](../charts/teams-bootstrap/) to create one AppProject and Harness
+mapping per team and a dedicated deployer in each namespace. DevEx maintains the ApplicationSets
+in [staging/](staging/). The hub installs them on the spoke after review.
 
-| Team | Harness project in BU1 | Allowed namespace | Application |
-| --- | --- | --- | --- |
-| Team A | `team_a` | `team-a-staging` | `team-a-staging-hello` |
-| Team B | `team_b` | `team-b-staging` | None in this example |
+| ApplicationSet | Argo CD project | BU1 project | Approved namespaces | Generated Application |
+| --- | --- | --- | --- | --- |
+| [Team A](staging/team-a.yaml) | `team-a` | `team_a` | `team-a-staging`, `team-a-test` | `team-a-staging-hello` |
+| [Team B](staging/team-b.yaml) | `team-b` | `team_b` | `team-b-staging`, `team-b-test` | None until the first entry |
 
-Preview the two entrypoints locally. Kustomize reads these files without
-contacting Kubernetes.
+## Add an application
 
-```bash
+Add a unique name, an approved namespace and a workload directory to the team's `list.elements`.
+Team A's example uses the [Hello workload](apps/team-a/staging/).
+
+```yaml
+- name: hello
+  namespace: team-a-staging
+  path: devex-team/apps/team-a/staging
+```
+
+The spoke ApplicationSet controller generates one Application per entry.
+Each template fixes the team project. Its AppProject limits deployments to
+the team's approved namespaces. Adding a namespace alone creates no workload.
+For a fork, update the source URL and revision in both templates to match
+the registered repository.
+
+Preview the two ApplicationSets and the example workload locally.
+
+```sh
 kubectl kustomize devex-team/staging
 kubectl kustomize devex-team/apps/team-a/staging
 ```
 
 ## Roll out Staging
 
-After pushing, Platform checks that `spoke-staging-workload-destination` is
-synced on the hub. Check the SecretStore and ExternalSecret named
-`workload-destination` are Ready in the spoke’s `workload-agent` namespace.
-Confirm that Staging reports exactly one healthy connection for
-`https://kubernetes.default.svc.cluster.local`. Check that each deployer can
-write a Deployment in its own namespace and is denied in the other team's
-namespace. The shared destination account should be denied direct writes
-and Secret reads in both namespaces.
+1. On the hub, review and manually sync `spoke-staging-team-access` with
+   pruning off. Confirm all four namespaces are Active, both mappings are
+   Ready on the spoke and the
+   [workload destination](../fleet-registration/spoke-bootstrap/workloads/README.md)
+   is synced. The destination syncs automatically and may retry while new
+   namespaces are pending. Check that each deployer can write only in its own namespace.
+2. Review and manually sync `spoke-staging-devex-bootstrap` on the hub with
+   pruning off. Its resource tree should show two ApplicationSets. Check
+   their status in the spoke's `workload-agent` namespace.
+3. In BU1's Team A project, manually sync `team-a-staging-hello` if needed.
+   Check that the Deployment is Ready and the Service has a ready endpoint.
+   Team B has no sample workload.
 
-The [spoke bootstrap](../fleet-registration/bootstrap/fleet-member-bootstrap.yaml)
-creates `spoke-staging-devex-bootstrap` for opted-in Staging. It inherits
-the hub’s `platform-admin` AppProject and its existing mapping to GitOps Admin.
-The [team AppProjects and mappings](staging/) belong to the spoke.
+### Upgrading from the standalone Application
 
-The hub tracks `devex-team/staging` at the fleet revision. Because
-`platform-admin` has fleet-wide permissions, Platform reviews the exact
-commit and syncs it manually with pruning off. Check each team’s source
-repository, namespace, deployer and Harness project ID, and confirm the
-sample Application still uses manual sync. For a fork, update the team
-repository allowlists and the sample Application’s source.
-
-Once both Harness mappings are ready, manually sync
-`team-a-staging-hello` on the spoke with prune off. Its source is
-`devex-team/apps/team-a/staging` on `feat/ra-architecture`.
-Check that the Deployment is ready and the Service has a ready endpoint
-in `team-a-staging`. Team B has no sample Application.
+Wait until both hub Applications show the new revision and manual sync.
+Keep pruning off throughout the handover. Sync Team Access first so that
+it takes over the existing AppProjects and mappings in place. Check their
+identities and mapping readiness before syncing the DevEx bootstrap.
+Verify that the existing Hello Application keeps its UID and gains
+`team-a-staging` as its ApplicationSet owner. If the old hub Application
+still lists a resource for pruning, check its tracking label before cleanup.
+Do not prune a live team mapping or the Hello Application during this move.
