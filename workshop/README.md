@@ -114,8 +114,8 @@ tofu -chdir=workshop/2-clusters workspace select "$spoke" &&
 
 After offboarding the spokes, remove the workshop's hub mappings before
 deleting the account agent. The optional BU1 mapping comes from the
-[hub add-on](../addons/control-plane/hub-cluster/gitops-helm/values.yaml). Keep the controller running. These commands assume the
-default `test` environment.
+[account agent configuration](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml).
+Keep the controller running. These commands assume the default `test` environment.
 
 ```bash
 kubectl --context k3d-hga-hub -n hga-hub-agent delete \

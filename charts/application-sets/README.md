@@ -15,7 +15,7 @@ and where.
 | File | What it controls |
 | --- | --- |
 | [Chart defaults](values.yaml) | Shared settings for naming, Git sources, projects and sync policies. |
-| [Hub add-ons](../../addons/bootstrap/addons.yaml) | Which hub clusters receive External Secrets Operator and OpenBao. |
+| [Hub add-ons](../../addons/bootstrap/addons.yaml) | Selects the hub for External Secrets, OpenBao, agent upgrades and [per-agent project configuration](../gitops-agents-config/README.md). |
 | [Spoke catalogue](../../fleet-registration/spoke-bootstrap/values.yaml) | Which controllers, agents, credentials and workload permissions each spoke receives. |
 | [Spoke bootstrap](../../fleet-registration/bootstrap/fleet-member-bootstrap.yaml) | Supplies the spoke name, Git revision and project, and restricts each selector to its own spoke. |
 | [Helm template](templates/application-sets.yaml) | Converts each enabled entry into an ApplicationSet with a generator and an Application template. |

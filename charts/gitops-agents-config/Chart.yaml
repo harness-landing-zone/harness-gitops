@@ -1,0 +1,6 @@
+# Hub add-on for an existing Harness GitOps agent.
+apiVersion: v2
+name: gitops-agents-config
+description: Creates scoped Argo CD projects and their Harness mappings for one existing agent.
+type: application
+version: 0.1.0

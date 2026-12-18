@@ -1,0 +1,16 @@
+# Use the Kubernetes agent resource name and its namespace on this hub.
+agentRef:
+  name: hga-test-hub
+  namespace: hga-hub-agent
+
+# Each entry creates a hub AppProject and maps it to an existing Harness project.
+# Adding a destination does not register a spoke or enable workloads.
+projectMappings:
+  - appProject: bu1-admin
+    orgId: bu1
+    projectId: bu1gitopsadmin
+    destinations:
+      - name: spoke-staging
+        namespaces: [workload-agent, team-a-staging, team-a-test, team-b-staging, team-b-test]
+      - name: spoke-prod
+        namespaces: [workload-agent, team-a-prod, team-b-prod]

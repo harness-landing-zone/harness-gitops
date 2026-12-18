@@ -86,25 +86,31 @@ Proceed only after the hub apply succeeds, all waits pass and Harness shows
 and `hub-cluster-openbao` are Synced at the intended Git revision.
 `member-spoke-staging` can wait for the connection until Staging exists.
 
-### Review the hub agent in Argo CD
+### Review the hub agent and project access
 
-OpenTofu installs the initial account agent and Argo CD. It ignores subsequent
-release changes and keeps the Helm release for workshop teardown. Platform
-reviews upgrades through the manual `hub-cluster-agent` Application. It uses
-the [same defaults](../../hub/account-agent.yaml) and the
-[hub's project mappings](../../addons/control-plane/hub-cluster/gitops-helm/values.yaml).
-Keep the complete mapping list because Helm replaces lists.
+OpenTofu installs the account agent and Argo CD once and keeps the Helm
+release for workshop teardown. Platform manages subsequent changes through
+two manual Applications under Platform Admin.
 
-Before the first sync, verify that the Platform organisation and project IDs
-match Stage 1 and that the Harness project `bu1gitopsadmin` exists in `bu1`.
-Stage 1 creates only the two team projects by default. Compare the release
-name, agent identity and token Secret reference with the running installation.
-Expect the BU1 AppProject and mapping to be new. Stop if the preview would
-replace the agent or change the existing Platform mapping.
+| Application | What to review |
+|---|---|
+| `hub-cluster-agent` | [Runtime defaults](../../hub/account-agent.yaml), the existing token reference and the [Platform mapping](../../addons/control-plane/hub-cluster/gitops-helm/values.yaml). Confirm the organisation and project IDs match Stage 1. |
+| `hub-cluster-account-agent-config` | The [BU1 AppProject and mapping](../../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml). Check the agent name, namespace and approved spoke destinations. |
 
-Sync without pruning and confirm both mappings report `Ready=True`.
-This step leaves Teams Bootstrap and DevEx Bootstrap in `platform-admin`.
-Review Harness permissions before assigning either Application to BU1.
+For a new hub, review and sync the runtime first with pruning off. Confirm
+the agent is connected and the Platform mapping is Ready. The example
+uses the default `test` environment. If you chose another environment,
+update `agentRef.name` to match the installed account agent.
+
+Create or verify the `bu1gitopsadmin` Harness project in `bu1` before
+syncing the configuration Application. Stage 1 creates only the two team
+projects by default. Review the [configuration chart](../../charts/gitops-agents-config/README.md),
+sync without pruning and check that the BU1 mapping reports `Ready=True`.
+Teams Bootstrap and DevEx Bootstrap still use `platform-admin`.
+
+If another Application already owns either resource, stop before syncing.
+Transfer tracking ownership after verifying the previous source no longer
+renders those resources. Keep both objects intact during the handoff.
 
 ### If hub bootstrap times out
 

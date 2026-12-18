@@ -107,5 +107,29 @@ applicationSets:
               harnessName: 'hga-{{ .metadata.labels.environment }}-hub'
               existingSecrets:
                 agentToken: 'hga-{{ .metadata.labels.environment }}-hub-token'
-            argo-cd:
-              hubRepoURL: '{{ .metadata.annotations.repo_url }}'
+
+  # One manual configuration Application per agent folder on the hub.
+  # Its chart owns business-unit projects and mappings independently of agent upgrades.
+  gitops-agents-config:
+    name: '{{ .name }}-{{ .path.basename }}-config'
+    manualSync: true
+    selector:
+      matchLabels:
+        fleet_member: hub-cluster
+      matchExpressions:
+        - {key: addons, operator: NotIn, values: [self]}
+    gitFiles: 'addons/control-plane/{{ .name }}/gitops-agents-config/*/values.yaml'
+    destination:
+      namespace: '{{ .agentRef.namespace }}'
+    syncOptions: [ServerSideApply=true, FailOnSharedResource=true, Prune=false]
+    sources:
+      - ref: values
+      - path: charts/gitops-agents-config
+        helm:
+          releaseName: '{{ .path.basename }}-config'
+          valueFiles:
+            - '$values/{{ .path.path }}/{{ .path.filename }}'
+          parameters:
+            - name: repoURL
+              value: '{{ .metadata.annotations.repo_url }}'
+              forceString: true

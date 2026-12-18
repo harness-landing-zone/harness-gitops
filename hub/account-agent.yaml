@@ -1,7 +1,7 @@
 # Shared by the initial hub install and the manual hub-agent add-on.
 # Both use charts/gitops-helm and the same account agent and token Secret.
-# OpenTofu supplies the first mapping. Git lists all mappings in the hub's
-# addons/control-plane/<hub>/gitops-helm/values.yaml.
+# The runtime keeps the Platform mapping. Each agent's business-unit mappings
+# live under addons/control-plane/<hub>/gitops-agents-config/.
 
 harnessAgent:
   enabled: true

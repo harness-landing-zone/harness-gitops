@@ -1,4 +1,4 @@
-# Helm replaces lists. Keep the original Platform mapping alongside the BU mappings.
+# The runtime retains only its bootstrap mapping. Business units use gitops-agents-config.
 projectMappings:
   # Match the organisation and project selected in Stage 1.
   - name: hub-admin
@@ -6,67 +6,3 @@ projectMappings:
     orgId: gitops_reference
     projectId: gitops_admin
     autoCreateServiceEnv: false
-
-  # Share one account-agent mapping across the BU1 spokes.
-  - name: bu1-admin
-    appProject: bu1-admin
-    orgId: bu1
-    projectId: bu1gitopsadmin
-    autoCreateServiceEnv: false
-
-# Create the scoped project before its mapping. The initial bootstrap owns platform-admin.
-argo-cd:
-  extraObjects:
-    - apiVersion: argoproj.io/v1alpha1
-      kind: AppProject
-      metadata:
-        name: bu1-admin
-        namespace: '{{ .Release.Namespace }}'
-        annotations:
-          argocd.argoproj.io/sync-wave: "-1"
-      spec:
-        description: BU1 Teams Bootstrap and DevEx Bootstrap
-        sourceRepos:
-          - '{{ required "hubRepoURL is required" .Values.hubRepoURL }}'
-        destinations:
-          - name: spoke-staging
-            namespace: workload-agent
-          - name: spoke-staging
-            namespace: team-a-staging
-          - name: spoke-staging
-            namespace: team-a-test
-          - name: spoke-staging
-            namespace: team-b-staging
-          - name: spoke-staging
-            namespace: team-b-test
-          # These destinations take effect when Platform registers the Prod spoke.
-          - name: spoke-prod
-            namespace: workload-agent
-          - name: spoke-prod
-            namespace: team-a-prod
-          - name: spoke-prod
-            namespace: team-b-prod
-        clusterResourceWhitelist:
-          - group: ""
-            kind: Namespace
-        namespaceResourceWhitelist:
-          - group: ""
-            kind: ServiceAccount
-          - group: ""
-            kind: Secret
-          - group: rbac.authorization.k8s.io
-            kind: Role
-          - group: rbac.authorization.k8s.io
-            kind: RoleBinding
-          - group: apps
-            kind: Deployment
-          - group: external-secrets.io
-            kind: SecretStore
-          - group: external-secrets.io
-            kind: ExternalSecret
-          - group: argoproj.io
-            kind: AppProject
-          - group: argoproj.io
-            kind: ApplicationSet
-          - group: gitops.harness.io
-            kind: HarnessGitopsProjectMapping
