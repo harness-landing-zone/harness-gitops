@@ -68,7 +68,7 @@ and the team access checks.
 
 Git records membership, chart settings and secret paths for review.
 The [hub controller](../workshop/2-clusters/hub.tf) uses the account key in
-`hga-system/harness-api-key-secret` to register the hub agent. [Hub ESO](../addons/openbao-store/store.yaml)
+`hga-system/harness-api-key-secret` to register the hub agent. [Hub ESO](../addons/control-plane/hub-cluster/openbao-store/store.yaml)
 reads the Kubernetes connections from hub OpenBao.
 
 The [workshop script](../workshop/2-clusters/k3d-openbao.sh) seeds only

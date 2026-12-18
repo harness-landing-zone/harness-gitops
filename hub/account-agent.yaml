@@ -1,10 +1,7 @@
-# Day-0 static values for the PE Admin ACCOUNT-scoped agent, installed directly
-# from the official upstream gitops-helm chart (https://harness.github.io/gitops-helm,
-# v1.3.0) by workshop/2-clusters/hub.tf into hga-hub-agent.
-#
-# Per-hub identity, projectMappings, and gitopsServerHost are layered in by hub.tf.
-# Day-0 glue (API keys, hub-cluster Secret, platform-admin AppProject, root
-# ApplicationSet) is installed immediately after by charts/hub-bootstrap.
+# Shared by the initial hub install and the manual hub-agent add-on.
+# Both use charts/gitops-helm and the same account agent and token Secret.
+# OpenTofu supplies the first mapping. Git lists all mappings in the hub's
+# addons/control-plane/<hub>/gitops-helm/values.yaml.
 
 harnessAgent:
   enabled: true

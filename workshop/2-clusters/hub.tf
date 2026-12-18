@@ -67,6 +67,12 @@ resource "helm_release" "agent" {
     })
   ]
 
+  # Seed the runtime once. Cluster Add-ons manages upgrades from Git.
+  # OpenTofu keeps the original release for explicit workshop teardown.
+  lifecycle {
+    ignore_changes = all
+  }
+
   depends_on = [helm_release.controller]
 }
 

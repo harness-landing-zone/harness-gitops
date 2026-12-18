@@ -2,14 +2,14 @@
 # charts/application-sets.
 # Every Application it generates gets the label group: addons.
 #
-# An add-on goes to every cluster whose cluster Secret carries its switch,
-# enable_<add-on>: "true", in hubCluster.labels in hub/bootstrap.yaml.
+# Hub labels enable External Secrets and OpenBao. The account agent uses
+# the registered hub identity and a manual sync for upgrades.
 # Spoke ESO is installed by the spoke bootstrap catalogue.
 #
 # Harness indexes an Application's labels only when it is created, and
 # renaming an Application creates a new one beside the old. Change a name or a
 # label only together with a handover.
-# Every add-on's value files, in order, each optional:
+# Optional values for the chart shorthand, in order:
 # addons/defaults/<chartName>/values.yaml, then
 # addons/clusters/<cluster>/<chartName>/values.yaml.
 addonValueFiles:
@@ -59,4 +59,53 @@ applicationSets:
     path: charts/openbao
     releaseName: openbao
     additionalSources:
-      - path: addons/openbao-store
+      # Read the store and its service account from the selected hub's folder.
+      - path: 'addons/control-plane/{{ .name }}/openbao-store'
+
+  # Manage this hub's existing account agent and Argo CD after the initial Helm install.
+  # Keep the original release identity. Platform reviews each upgrade and leaves pruning off.
+  hub-agent:
+    name: '{{ .name }}-agent'
+    manualSync: true
+    selector:
+      matchLabels:
+        fleet_member: hub-cluster
+      matchExpressions:
+        - key: environment
+          operator: Exists
+        - key: addons
+          operator: NotIn
+          values: [self]
+    destination:
+      namespace: hga-hub-agent
+    syncOptions: [ServerSideApply=true, FailOnSharedResource=true, Prune=false]
+    sources:
+      - ref: values
+      - path: charts/gitops-helm
+        helm:
+          releaseName: hga-hub-agent
+          valueFiles:
+            - '$values/hub/account-agent.yaml'
+            - '$values/addons/control-plane/{{ .name }}/gitops-helm/values.yaml'
+          # Match the account identity, endpoints and token reference installed by hub.tf.
+          valuesObject:
+            harnessAgent:
+              metadata:
+                name: 'hga-{{ .metadata.labels.environment }}-hub'
+              spec:
+                name: 'hga-{{ .metadata.labels.environment }}-hub'
+                tokenSecretRef: 'hga-{{ .metadata.labels.environment }}-hub-token'
+            harness:
+              gitopsServerHost: '{{ .metadata.annotations.gitops_server_host }}'
+              configMap:
+                http:
+                  agentHttpTarget: '{{ .metadata.annotations.agent_http_target }}'
+              identity:
+                accountIdentifier: '{{ .metadata.annotations.harness_account_id }}'
+                agentIdentifier: 'hga_{{ .metadata.labels.environment }}_hub'
+            agent:
+              harnessName: 'hga-{{ .metadata.labels.environment }}-hub'
+              existingSecrets:
+                agentToken: 'hga-{{ .metadata.labels.environment }}-hub-token'
+            argo-cd:
+              hubRepoURL: '{{ .metadata.annotations.repo_url }}'

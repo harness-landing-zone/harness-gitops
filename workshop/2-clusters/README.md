@@ -86,6 +86,26 @@ Proceed only after the hub apply succeeds, all waits pass and Harness shows
 and `hub-cluster-openbao` are Synced at the intended Git revision.
 `member-spoke-staging` can wait for the connection until Staging exists.
 
+### Review the hub agent in Argo CD
+
+OpenTofu installs the initial account agent and Argo CD. It ignores subsequent
+release changes and keeps the Helm release for workshop teardown. Platform
+reviews upgrades through the manual `hub-cluster-agent` Application. It uses
+the [same defaults](../../hub/account-agent.yaml) and the
+[hub's project mappings](../../addons/control-plane/hub-cluster/gitops-helm/values.yaml).
+Keep the complete mapping list because Helm replaces lists.
+
+Before the first sync, verify that the Platform organisation and project IDs
+match Stage 1 and that the Harness project `bu1gitopsadmin` exists in `bu1`.
+Stage 1 creates only the two team projects by default. Compare the release
+name, agent identity and token Secret reference with the running installation.
+Expect the BU1 AppProject and mapping to be new. Stop if the preview would
+replace the agent or change the existing Platform mapping.
+
+Sync without pruning and confirm both mappings report `Ready=True`.
+This step leaves Teams Bootstrap and DevEx Bootstrap in `platform-admin`.
+Review Harness permissions before assigning either Application to BU1.
+
 ### If hub bootstrap times out
 
 Check the Applications before retrying. A timeout while waiting for OpenBao

@@ -112,12 +112,14 @@ tofu -chdir=workshop/2-clusters workspace select "$spoke" &&
 
 ### Remove the hub
 
-After offboarding the spokes, delete the `hub-admin` mapping declared in
-[hub.tf](2-clusters/hub.tf). It references the hub agent, so its deletion
-must finish first. Keep the controller running. These commands assume the
+After offboarding the spokes, remove the workshop's hub mappings before
+deleting the account agent. The optional BU1 mapping comes from the
+[hub add-on](../addons/control-plane/hub-cluster/gitops-helm/values.yaml). Keep the controller running. These commands assume the
 default `test` environment.
 
 ```bash
+kubectl --context k3d-hga-hub -n hga-hub-agent delete \
+  harnessgitopsprojectmappings.gitops.harness.io/bu1-admin --ignore-not-found --wait=true --timeout=5m &&
 kubectl --context k3d-hga-hub -n hga-hub-agent delete \
   harnessgitopsprojectmappings.gitops.harness.io/hub-admin --wait=true --timeout=5m &&
   kubectl --context k3d-hga-hub -n hga-hub-agent delete \
