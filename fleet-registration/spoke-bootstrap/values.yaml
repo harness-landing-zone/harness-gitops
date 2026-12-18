@@ -168,7 +168,6 @@ applicationSets:
 
   devex-bootstrap:
     name: '{{ .name }}-devex-bootstrap'
-    project: devex-staging-bootstrap
     manualSync: true
     selector:
       matchLabels:

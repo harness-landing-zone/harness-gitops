@@ -30,19 +30,17 @@ write a Deployment in its own namespace and is denied in the other team's
 namespace. The shared destination account should be denied direct writes
 and Secret reads in both namespaces.
 
-The hub creates `spoke-staging-devex-bootstrap` only for opted-in Staging.
-It tracks `devex-team/staging` at the registered fleet revision and uses
-[a dedicated hub AppProject](../bootstrap/devex-bootstrap-project.yaml)
-that allows only AppProjects, Applications and Harness project mappings in
-`workload-agent` on Staging, using the exact public workshop repository.
-A fork needs a reviewed change to the repository allowlists and sample source.
+The [spoke bootstrap](../fleet-registration/bootstrap/fleet-member-bootstrap.yaml)
+creates `spoke-staging-devex-bootstrap` for opted-in Staging. It inherits
+the hub’s `platform-admin` AppProject and its existing mapping to GitOps Admin.
+The [team AppProjects and mappings](staging/) belong to the spoke.
 
-The hub Application has no automated sync or prune. The kind allowlist
-does not validate fields inside a control manifest. Keep write access to the
-hub Application and the spoke's control resources with Platform. Review the
-exact Git commit, including each project's namespace and deployer, the
-mapping IDs, and the sample Application's source and manual sync policy.
-Then manually sync that reviewed commit on the hub with prune off.
+The hub tracks `devex-team/staging` at the fleet revision. Because
+`platform-admin` has fleet-wide permissions, Platform reviews the exact
+commit and syncs it manually with pruning off. Check each team’s source
+repository, namespace, deployer and Harness project ID, and confirm the
+sample Application still uses manual sync. For a fork, update the team
+repository allowlists and the sample Application’s source.
 
 Once both Harness mappings are ready, manually sync
 `team-a-staging-hello` on the spoke with prune off. Its source is
