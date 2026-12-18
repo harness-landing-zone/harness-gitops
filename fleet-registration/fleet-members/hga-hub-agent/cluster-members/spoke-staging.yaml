@@ -8,5 +8,7 @@ labels:
   enable_agents: "true"
   enable_external_secrets: "true"
   enable_workload_access: "true"
+  enable_workload_destination: "true"
+  enable_devex_bootstrap: "true"
   # The spoke bootstrap owns ESO for this cluster.
   addons: self

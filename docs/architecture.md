@@ -57,8 +57,12 @@ creates the approved namespaces and a separate deployer in each namespace
 on an opted-in spoke. Platform also registers the public workshop repository
 from the spoke's `repo_url` annotation. The
 [default AppProject](../charts/agent-onboarding/templates/appprojects.yaml)
-allows no sources or destinations. Workload destinations, team AppProjects
-and delivery are later steps.
+allows no sources or destinations. Staging has one explicit workload
+destination with read-only cache access and mandatory impersonation of
+the deployer selected by a reviewed team AppProject. The hub's dedicated
+DevEx Application tracks the control manifests and needs a manual Platform
+sync. The [Staging example](../devex-team/README.md) describes the two syncs
+and the team access checks.
 
 ## Where credentials belong
 

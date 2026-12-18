@@ -1,5 +1,5 @@
-# Register a remote cluster with the hub. Org-key delivery requires mode: org-key
-# and a separately configured OpenBao endpoint, trust bundle, and JWT role.
+# Sets the default mode and configuration for Fleet Secret releases.
+# Use a list of namespaces for workload-destination mode.
 mode: remote
 cluster:
   name: ""

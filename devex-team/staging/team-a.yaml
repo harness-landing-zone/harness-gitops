@@ -10,6 +10,10 @@ spec:
   destinations:
     - server: https://kubernetes.default.svc.cluster.local
       namespace: team-a-staging
+  destinationServiceAccounts:
+    - server: https://kubernetes.default.svc.cluster.local
+      namespace: team-a-staging
+      defaultServiceAccount: team-a-staging-deployer
   clusterResourceWhitelist: []
   namespaceResourceWhitelist:
     - group: apps

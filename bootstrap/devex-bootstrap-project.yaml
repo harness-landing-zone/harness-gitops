@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: devex-staging-bootstrap
+  namespace: hga-hub-agent
+spec:
+  description: Platform review and manual sync of the Staging DevEx control manifests
+  sourceRepos:
+    - https://github.com/harness-landing-zone/harness-gitops.git
+  destinations:
+    - name: spoke-staging
+      namespace: workload-agent
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: AppProject
+    - group: argoproj.io
+      kind: Application
+    - group: gitops.harness.io
+      kind: HarnessGitopsProjectMapping

@@ -1,3 +1,4 @@
+{{- /* Defines shared labels and validates cluster, tenant and environment names. */ -}}
 {{- define "fleet-secret.labels" -}}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 app.kubernetes.io/name: {{ .Chart.Name }}

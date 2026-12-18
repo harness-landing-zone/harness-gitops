@@ -69,6 +69,12 @@ spec:
               - name: applicationSets.repository.selector.matchLabels.name
                 value: '{{ .name }}'
                 forceString: true
+              - name: applicationSets.workload-destination.selector.matchLabels.name
+                value: '{{ .name }}'
+                forceString: true
+              - name: applicationSets.devex-bootstrap.selector.matchLabels.name
+                value: '{{ .name }}'
+                forceString: true
       syncPolicy:
         automated:
           selfHeal: true

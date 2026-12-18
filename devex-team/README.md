@@ -19,22 +19,33 @@ kubectl kustomize devex-team/staging
 kubectl kustomize devex-team/apps/team-a/staging
 ```
 
-For a later install, the reviewed control path is `devex-team/staging`
-in the spoke's `workload-agent` namespace. The Application points to the
-public workshop repository on `feat/ra-architecture` and syncs manually.
-There is no root Application in this example.
+## Roll out Staging
 
-The proposed destination is one explicit registration for
-`https://kubernetes.default.svc.cluster.local`. Before enabling delivery,
-Platform must verify TLS and connect Team A syncs to
-`team-a-staging-deployer` in `team-a-staging`. An AppProject limits what Argo
-CD accepts. Kubernetes RBAC determines which identity performs the write.
-The existing spoke has no write destination configured. Platform must
-independently review DevEx control manifests and enforce the approved
-project, source path, destination and identity before automating delivery.
+After pushing, Platform checks that `spoke-staging-workload-destination` is
+synced on the hub. Check the SecretStore and ExternalSecret named
+`workload-destination` are Ready in the spoke’s `workload-agent` namespace.
+Confirm that Staging reports exactly one healthy connection for
+`https://kubernetes.default.svc.cluster.local`. Check that each deployer can
+write a Deployment in its own namespace and is denied in the other team's
+namespace. The shared destination account should be denied direct writes
+and Secret reads in both namespaces.
 
-For the first live test after those prerequisites are met, verify both
-Harness mappings, then manually sync Team A with prune off. Check that the
-`hello` Deployment is ready and the Service has a ready endpoint in
-`team-a-staging`. Verify separately that the Team A deployment identity
-cannot write workloads in `team-b-staging`.
+The hub creates `spoke-staging-devex-bootstrap` only for opted-in Staging.
+It tracks `devex-team/staging` at the registered fleet revision and uses
+[a dedicated hub AppProject](../bootstrap/devex-bootstrap-project.yaml)
+that allows only AppProjects, Applications and Harness project mappings in
+`workload-agent` on Staging, using the exact public workshop repository.
+A fork needs a reviewed change to the repository allowlists and sample source.
+
+The hub Application has no automated sync or prune. The kind allowlist
+does not validate fields inside a control manifest. Keep write access to the
+hub Application and the spoke's control resources with Platform. Review the
+exact Git commit, including each project's namespace and deployer, the
+mapping IDs, and the sample Application's source and manual sync policy.
+Then manually sync that reviewed commit on the hub with prune off.
+
+Once both Harness mappings are ready, manually sync
+`team-a-staging-hello` on the spoke with prune off. Its source is
+`devex-team/apps/team-a/staging` on `feat/ra-architecture`.
+Check that the Deployment is ready and the Service has a ready endpoint
+in `team-a-staging`. Team B has no sample Application.

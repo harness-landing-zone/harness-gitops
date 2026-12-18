@@ -1,0 +1,98 @@
+# Fleet Secret
+
+The platform team uses this Helm chart to connect the hub to each spoke
+and configure application delivery on the spoke. The hub uses its own
+credentials to install shared services. The spoke uses a separate service
+account to deploy workloads to approved team namespaces.
+
+## When to use each mode
+
+Each Helm release selects one `mode`. The [fleet registration](../../fleet-registration/bootstrap/fleet-members.yaml)
+and [spoke bootstrap](../../fleet-registration/spoke-bootstrap/values.yaml)
+use separate releases to configure the same spoke.
+
+| Mode | Where it runs | When to use it |
+| --- | --- | --- |
+| [`remote`](templates/remote-cluster-secret.yaml) (default) | Hub cluster | Register a spoke with Argo CD on the hub so the platform team can install and manage shared services there. |
+| [`org-key`](templates/org-key.yaml) | Spoke cluster | Give the local controller permission to register the spoke’s GitOps agent in a specific Harness organisation. |
+| [`repository`](templates/repository.yaml) | Spoke cluster | Register the public workshop repository or a public fork so Argo CD can read application manifests without Git credentials. |
+| [`workload-destination`](templates/workload-destination.yaml) | Spoke cluster | Let Argo CD deploy to approved namespaces on the same cluster using each team’s designated service account. |
+
+## How Helm selects a template
+
+[Chart.yaml](Chart.yaml) identifies the chart and its version.
+[values.yaml](values.yaml) supplies the defaults. Each release overrides
+them with values from the fleet configuration. Follow a mode link above
+to see its template.
+
+The [workload destination template](templates/workload-destination.yaml)
+starts with two Helm expressions.
+
+```gotemplate
+{{- if eq .Values.mode "workload-destination" }}
+{{- include "fleet-secret.validateCommon" . }}
+```
+
+- `if eq` checks the release’s `mode`. Helm produces resources from this
+  template only when the value is `workload-destination`.
+- `include` calls a named helper in [\_helpers.tpl](templates/_helpers.tpl).
+  The final `.` passes the current chart context, including the release values.
+
+`fleet-secret.validateCommon` checks that `cluster.name` is a valid DNS
+label of up to 40 characters and rejects the reserved names `hub-cluster`
+and `in-cluster`. It also checks the format of `tenant` and `environment`
+when supplied. The `remote`, `org-key` and `workload-destination` templates
+share these checks. The `repository` template validates its Git URL separately.
+
+The other helper, `fleet-secret.labels`, adds chart and release information
+to the hub’s ExternalSecret so operators can identify which release created it.
+
+## How the organisation key works
+
+For example, if two teams in one Harness organisation share a spoke,
+the local controller can register one agent for both teams. In `org-key`
+mode, External Secrets Operator (ESO) reads the organisation’s API key
+from OpenBao and creates a Kubernetes Secret for the controller. The
+controller uses the permissions assigned to that key to register the agent
+and manage project mappings within the organisation.
+
+The agent connects to Harness with its own token. The account-level API
+key stays on the hub, and Git stores only the reference to the organisation key.
+
+## How a workload destination is built
+
+In the [Staging example](../../fleet-registration/spoke-bootstrap/workloads/README.md),
+the spoke bootstrap supplies the mode, cluster name and environment. The
+[team access file](../../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
+supplies the namespaces. Together they give Helm these values.
+
+```yaml
+mode: workload-destination
+cluster:
+  name: spoke-staging
+environment: staging
+namespaces:
+  - team-a-staging
+  - team-b-staging
+```
+
+1. **Validate the destination.** `.Release.Namespace` is where Helm installs
+   the resources for Argo CD. This template requires `workload-agent`.
+   `.Values.namespaces` lists the team namespaces where applications run.
+   Helm stops if the list is empty, contains duplicates or includes a name
+   that does not match the environment, such as `team-a-prod` in Staging.
+2. **Create the connection identity.** Kubernetes fills the destination
+   service account’s token Secret with a token and the cluster CA certificate.
+   The chart declares the Secret without storing credentials in Git.
+3. **Register the cluster.** The `SecretStore` tells ESO how to read that
+   Secret using a dedicated reader. The `ExternalSecret` tells ESO how to
+   build the Argo CD cluster Secret. It points to the Kubernetes API of the
+   cluster where Argo CD runs and limits the destination to the listed namespaces.
+4. **Grant team access.** The `range` loop creates a `Role` and `RoleBinding`
+   in each namespace. They let Argo CD read workload status and impersonate
+   that team’s deployer. The [teams-bootstrap chart](../teams-bootstrap/)
+   creates the namespaces and deployer accounts.
+
+The workshop token has no scheduled expiry. The platform team owns rotation
+and revocation. ESO checks the source every minute by default
+(`refreshInterval`) and updates the Argo CD Secret when the source changes.

@@ -69,7 +69,10 @@ syncPolicy:
 #   labels       merged over the group's labels.
 #   destination  name (default '{{ .name }}', the generated cluster) and
 #                namespace.
+#   project      optional override for the Application's project.
+#   manualSync   true omits the default automated sync and retry policy.
 #   syncOptions  added to syncPolicy.
+#   ignoreDifferences   optional per-Application diff rules for runtime-owned fields.
 # Then either the add-on form:
 #   chartName, chartRepository, defaultVersion   an upstream Helm chart; or
 #   path                                         a chart in this repo;

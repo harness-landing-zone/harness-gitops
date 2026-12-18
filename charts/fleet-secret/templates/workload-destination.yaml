@@ -1,0 +1,193 @@
+{{- /*
+Registers the Kubernetes cluster where the spoke’s Argo CD runs as a deployment destination.
+Argo CD can impersonate the designated deployer in each approved team namespace.
+*/ -}}
+{{- if eq .Values.mode "workload-destination" }}
+{{- include "fleet-secret.validateCommon" . }}
+{{- if ne .Release.Namespace "workload-agent" }}
+{{- fail "workload-destination must be installed in workload-agent" }}
+{{- end }}
+{{- $environment := required "environment is required for workload-destination" .Values.environment }}
+{{- $namespaces := .Values.namespaces }}
+{{- if or (not (kindIs "slice" $namespaces)) (not $namespaces) }}
+{{- fail "namespaces must list the approved workload namespaces" }}
+{{- end }}
+{{- if ne (len $namespaces) (len (uniq $namespaces)) }}
+{{- fail "namespaces must not contain duplicates" }}
+{{- end }}
+{{- $name := "workload-destination" }}
+{{- $token := printf "%s-token" $name }}
+{{- $reader := printf "%s-reader" $name }}
+{{- $eso := "workload-access-eso" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+automountServiceAccountToken: false
+---
+# POC only. Kubernetes populates token and ca.crt. Platform owns rotation.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $token }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubernetes.io/service-account.name: {{ $name }}
+type: kubernetes.io/service-account-token
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $reader }}
+  namespace: {{ .Release.Namespace }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $reader }}
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ $token }}]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $reader }}
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $reader }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $reader }}
+    namespace: {{ .Release.Namespace }}
+---
+# ESO authenticates to the local Kubernetes provider as the reader.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $eso }}
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts/token"]
+    resourceNames: [{{ $reader }}]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $eso }}
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $eso }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $eso }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  controller: {{ $eso }}
+  provider:
+    kubernetes:
+      remoteNamespace: {{ .Release.Namespace }}
+      server:
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          key: ca.crt
+      auth:
+        serviceAccount:
+          name: {{ $reader }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  refreshInterval: {{ .Values.refreshInterval | quote }}
+  secretStoreRef:
+    kind: SecretStore
+    name: {{ $name }}
+  data:
+    - secretKey: token
+      remoteRef:
+        key: {{ $token }}
+        property: token
+    - secretKey: ca
+      remoteRef:
+        key: {{ $token }}
+        property: ca.crt
+  target:
+    name: {{ $name }}
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      metadata:
+        labels:
+          argocd.argoproj.io/secret-type: cluster
+      data:
+        name: {{ .Values.cluster.name | quote }}
+        server: https://kubernetes.default.svc.cluster.local
+        namespaces: {{ join "," $namespaces | quote }}
+        clusterResources: "false"
+        config: '{"bearerToken":"{{`{{ .token }}`}}","tlsClientConfig":{"caData":"{{`{{ .ca | b64enc }}`}}"}}'
+{{- range $namespace := $namespaces }}
+{{- if or (not (kindIs "string" $namespace)) (gt (len $namespace) 63) (not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $namespace)) (not (hasSuffix (printf "-%s" $environment) $namespace)) }}
+{{- fail (printf "workload namespace %q must be a team DNS label ending in -%s" $namespace $environment) }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace | quote }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "endpoints", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    resourceNames: [{{ printf "%s-deployer" $namespace | quote }}]
+    verbs: ["impersonate"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

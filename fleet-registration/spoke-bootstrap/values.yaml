@@ -166,6 +166,30 @@ applicationSets:
               value: '{{ .metadata.labels.environment }}'
               forceString: true
 
+  devex-bootstrap:
+    name: '{{ .name }}-devex-bootstrap'
+    project: devex-staging-bootstrap
+    manualSync: true
+    selector:
+      matchLabels:
+        fleet_member: spoke
+        tenant: bu1
+        environment: staging
+        enable_agents: "true"
+        enable_workload_access: "true"
+        enable_workload_destination: "true"
+        enable_external_secrets: "true"
+        enable_devex_bootstrap: "true"
+      matchExpressions:
+        - key: name
+          operator: In
+          values: [spoke-staging]
+    destination:
+      namespace: workload-agent
+    sources:
+      - path: devex-team/staging
+        kustomize: {}
+
   repository:
     name: '{{ .name }}-repository'
     selector:
@@ -187,3 +211,44 @@ applicationSets:
             mode: repository
             repository:
               url: '{{ .metadata.annotations.repo_url }}'
+
+  workload-destination:
+    name: '{{ .name }}-workload-destination'
+    gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
+    selector:
+      matchLabels:
+        fleet_member: spoke
+        enable_agents: "true"
+        enable_external_secrets: "true"
+        enable_workload_access: "true"
+        enable_workload_destination: "true"
+      matchExpressions:
+        - key: tenant
+          operator: Exists
+        - key: environment
+          operator: Exists
+    destination:
+      namespace: workload-agent
+    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true, ServerSideApply=true]
+    sources:
+      - ref: values
+      # The existing spoke ESO watches hga-system only. Reuse its CRDs and webhook.
+      - path: charts/external-secrets
+        helm:
+          releaseName: workload-access-eso
+          valueFiles:
+            - '$values/fleet-registration/spoke-bootstrap/external-secrets/workload-values.yaml'
+      - path: charts/fleet-secret
+        helm:
+          releaseName: workload-destination
+          valueFiles:
+            - '$values/{{ .path.path }}/{{ .path.filename }}'
+          parameters:
+            - name: mode
+              value: workload-destination
+            - name: cluster.name
+              value: '{{ .name }}'
+              forceString: true
+            - name: environment
+              value: '{{ .metadata.labels.environment }}'
+              forceString: true

@@ -1,3 +1,4 @@
+{{- /* Registers the public workshop repository or a fork with Argo CD on the spoke. */ -}}
 {{- if eq .Values.mode "repository" }}
 {{- if ne .Release.Namespace "workload-agent" }}
 {{- fail "repository mode must be installed in workload-agent" }}

@@ -1,5 +1,6 @@
+# Defines the Fleet Secret Helm chart and its version.
 apiVersion: v2
 name: fleet-secret
-description: Registers a remote cluster with Argo CD or delivers a tenant API key through External Secrets.
+description: Manages Argo CD cluster and repository registration and tenant API key delivery.
 type: application
-version: 0.1.0
+version: 0.2.0

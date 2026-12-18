@@ -1,3 +1,4 @@
+{{- /* Uses External Secrets to deliver the organisation’s Harness API key to the spoke controller. */ -}}
 {{- if eq .Values.mode "org-key" }}
 {{- include "fleet-secret.validateCommon" . }}
 {{- $tenant := required "tenant is required in org-key mode" .Values.tenant }}

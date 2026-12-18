@@ -69,16 +69,25 @@ spec:
       labels:
         {{- toYaml (merge (dict "group" $group) (deepCopy (default (dict) $set.labels)) $.Values.labels) | nindent 8 }}
     spec:
-      project: {{ $.Values.project }}
+      project: {{ default $.Values.project $set.project }}
       destination:
         name: {{ dig "name" "{{ .name }}" $set.destination | quote }}
         namespace: {{ required (printf "%s: destination.namespace is required" $name) $set.destination.namespace | quote }}
-      {{- $sp := deepCopy $.Values.syncPolicy }}
+      {{- $sp := dict }}
+      {{- if not $set.manualSync }}
+      {{- $sp = deepCopy $.Values.syncPolicy }}
+      {{- end }}
       {{- with $set.syncOptions }}
       {{- $_ := set $sp "syncOptions" . }}
       {{- end }}
+      {{- with $sp }}
       syncPolicy:
-        {{- toYaml $sp | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $set.ignoreDifferences }}
+      ignoreDifferences:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       sources:
         {{- range $sources }}
         -
