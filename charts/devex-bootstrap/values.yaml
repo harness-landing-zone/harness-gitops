@@ -1,0 +1,14 @@
+# The registered spoke supplies the agent name and shared chart repository.
+agentName: ""
+chartRepoURL: ""
+# The Platform values file supplies the admin project and DevEx repository.
+devex:
+  # Select the team and workload files for the same cluster.
+  clusterKey: ""
+  # Existing Harness project for the spoke's DevEx administrators.
+  harnessProjectId: ""
+  # Public Git source and bootstrap directory for the entry ApplicationSet.
+  repository:
+    url: ""
+    revision: ""
+    path: ""

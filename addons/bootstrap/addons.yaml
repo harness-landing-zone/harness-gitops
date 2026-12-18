@@ -18,8 +18,8 @@ addonValueFiles:
 
 applicationSets:
 
-  # External Secrets Operator on the hub, from the chart in Git.
-  # hub-cluster-external-secrets, namespace external-secrets.
+  # Install External Secrets Operator on the hub so it can sync spoke
+  # connection details from OpenBao into Argo CD cluster Secrets.
   external-secrets:
     selector:
       matchLabels:

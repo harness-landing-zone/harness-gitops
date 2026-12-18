@@ -34,6 +34,14 @@ Argo CD can impersonate the designated deployer in each approved team namespace.
 {{- if ne (len $namespaces) (len (uniq $namespaces)) }}
 {{- fail "namespaces must not contain duplicates" }}
 {{- end }}
+{{- $connectionNamespaces := $namespaces }}
+{{- if not (kindIs "bool" .Values.devexEnabled) }}{{ fail "devexEnabled must be a boolean" }}{{ end }}
+{{- if .Values.devexEnabled }}
+{{- $key := required "devex.clusterKey is required" .Values.devex.clusterKey }}
+{{- if or (gt (len $key) 48) (not (regexMatch "^[a-z0-9]+(-[a-z0-9]+)*$" $key)) }}{{ fail "invalid devex.clusterKey" }}{{ end }}
+{{- /* DevEx manages ApplicationSets in the agent namespace. Never grant team RBAC there. */}}
+{{- $connectionNamespaces = append $namespaces .Release.Namespace }}
+{{- end }}
 {{- $name := "workload-destination" }}
 {{- $token := printf "%s-token" $name }}
 {{- $reader := printf "%s-reader" $name }}
@@ -164,10 +172,21 @@ spec:
       metadata:
         labels:
           argocd.argoproj.io/secret-type: cluster
+          {{- if .Values.devexEnabled }}
+          devex_bootstrap: "true"
+          devex_cluster: {{ .Values.devex.clusterKey | quote }}
+          environment: {{ .Values.environment | quote }}
+        annotations:
+          devex_repo_url: {{ required "DevEx repository URL is required" .Values.devex.repository.url | quote }}
+          devex_revision: {{ required "DevEx revision is required" .Values.devex.repository.revision | quote }}
+          devex_path: {{ required "DevEx bootstrap path is required" .Values.devex.repository.path | quote }}
+          chart_repo_url: {{ required "chartRepoURL is required" .Values.chartRepoURL | quote }}
+          chart_revision: {{ required "chartRevision is required" .Values.chartRevision | quote }}
+          {{- end }}
       data:
         name: {{ .Values.cluster.name | quote }}
         server: https://kubernetes.default.svc.cluster.local
-        namespaces: {{ join "," $namespaces | quote }}
+        namespaces: {{ join "," $connectionNamespaces | quote }}
         clusterResources: "false"
         config: '{"bearerToken":"{{`{{ .token }}`}}","tlsClientConfig":{"caData":"{{`{{ .ca | b64enc }}`}}"}}'
 {{- range $namespace := $namespaces }}

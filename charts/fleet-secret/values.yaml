@@ -14,6 +14,13 @@ refreshInterval: 1m
 namespaces: ""
 # Workload destinations use the same teams as the teams-bootstrap chart.
 teams: []
+# For an opted-in spoke, the cluster generator also needs the DevEx source
+# and the Platform repository containing the shared ApplicationSet chart.
+devexEnabled: false
+devex:
+  repository: {}
+chartRepoURL: ""
+chartRevision: ""
 clusterResources: ""
 labels: {}
 annotations: {}

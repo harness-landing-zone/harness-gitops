@@ -1,0 +1,55 @@
+# DevEx owns this ApplicationSet. It runs on the spoke under the admin project.
+# Each registered destination supplies a cluster key and two Git sources.
+# The generated Application renders the shared chart with workloads/<cluster-key>.yaml.
+# That chart creates one ApplicationSet per team. Each team deploys through its own AppProject.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: devex-workloads
+  namespace: workload-agent
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  generators:
+    # Only use destinations that Platform has enabled for DevEx.
+    - clusters:
+        selector:
+          matchLabels:
+            devex_bootstrap: "true"
+          matchExpressions:
+            - key: devex_cluster
+              operator: Exists
+  template:
+    metadata:
+      name: 'workloads-{{ .metadata.labels.devex_cluster }}'
+    spec:
+      project: devex-admin
+      destination:
+        server: '{{ .server }}'
+        namespace: workload-agent
+      sources:
+        # DevEx provides the workload list for this cluster.
+        - repoURL: '{{ .metadata.annotations.devex_repo_url }}'
+          targetRevision: '{{ .metadata.annotations.devex_revision }}'
+          ref: devex
+        # Platform provides the shared chart. Workloads pull their manifests from DevEx.
+        - repoURL: '{{ .metadata.annotations.chart_repo_url }}'
+          targetRevision: '{{ .metadata.annotations.chart_revision }}'
+          path: charts/application-sets
+          helm:
+            releaseName: devex-workloads
+            valueFiles:
+              - '$devex/{{ .metadata.annotations.devex_path }}/workloads/{{ .metadata.labels.devex_cluster }}.yaml'
+            parameters:
+              - name: group
+                value: '{{ .metadata.labels.devex_cluster }}'
+                forceString: true
+              - name: repoURL
+                value: '{{ .metadata.annotations.devex_repo_url }}'
+                forceString: true
+              - name: revision
+                value: '{{ .metadata.annotations.devex_revision }}'
+                forceString: true

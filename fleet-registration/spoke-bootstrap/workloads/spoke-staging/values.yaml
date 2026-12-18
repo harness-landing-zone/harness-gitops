@@ -1,13 +1,11 @@
-# All listed namespaces run on the Staging spoke.
-teams:
-  - name: team-a
-    harnessProjectId: team_a
-    namespaces:
-      - team-a-staging
-      - team-a-test
-
-  - name: team-b
-    harnessProjectId: team_b
-    namespaces:
-      - team-b-staging
-      - team-b-test
+# Platform connects this spoke to the DevEx bootstrap directory.
+devex:
+  # Select the same filename under teams-bootstrap/ and workloads/ in the DevEx repository.
+  clusterKey: staging-cluster
+  # Map the spoke's devex-admin AppProject to this existing Harness project.
+  harnessProjectId: bu1gitopsadmin
+  # The entry ApplicationSet reads workloads-appset.yaml from this directory.
+  repository:
+    url: https://github.com/harness-landing-zone/harness-gitops.git
+    revision: feat/ra-architecture
+    path: devex-team/bootstrap

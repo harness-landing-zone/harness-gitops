@@ -1,8 +1,8 @@
 {{- /* One AppProject and Harness mapping per team, with one deployer per destination. */ -}}
 {{- $agent := required "agentName is required" .Values.agentName }}
 {{- $repo := required "repoURL is required" .Values.repoURL }}
-{{- if not (regexMatch "^https://github[.]com/[a-zA-Z0-9-]+/harness-gitops[.]git$" $repo) }}
-{{- fail "repoURL must match the public workshop repository or a fork" }}
+{{- if not (regexMatch "^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]+$" $repo) }}
+{{- fail "repoURL must be an HTTPS Git URL without credentials" }}
 {{- end }}
 {{- $server := "https://kubernetes.default.svc.cluster.local" }}
 {{- $projects := dict }}

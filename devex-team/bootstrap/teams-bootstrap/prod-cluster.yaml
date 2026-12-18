@@ -1,0 +1,11 @@
+# Example only. These namespaces belong to the Prod spoke.
+teams:
+  - name: team-a
+    harnessProjectId: team_a
+    namespaces:
+      - team-a-prod
+
+  - name: team-b
+    harnessProjectId: team_b
+    namespaces:
+      - team-b-prod

@@ -1,0 +1,17 @@
+# The spoke creates one ApplicationSet per team and one Application per workload.
+# Each namespace must be allowed in teams-bootstrap/staging-cluster.yaml.
+applicationSets:
+  # Create the Hello Application under Team A's project. Its first deployment is manual.
+  team-a-staging:
+    project: team-a
+    manualSync: true
+    workloads:
+      - name: hello
+        namespace: team-a-staging
+        path: devex-team/apps/team-a/staging
+
+  # Reserve Team B's ApplicationSet. It generates no Applications until a workload is listed.
+  team-b-staging:
+    project: team-b
+    manualSync: true
+    workloads: []

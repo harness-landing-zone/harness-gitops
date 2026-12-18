@@ -1,0 +1,13 @@
+# All listed namespaces run on the Staging spoke.
+teams:
+  - name: team-a
+    harnessProjectId: team_a
+    namespaces:
+      - team-a-staging
+      - team-a-test
+
+  - name: team-b
+    harnessProjectId: team_b
+    namespaces:
+      - team-b-staging
+      - team-b-test

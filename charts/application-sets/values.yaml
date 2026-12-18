@@ -20,7 +20,7 @@ revision: HEAD
 # repoURL of every source that names none. Evaluated per cluster by Argo CD.
 repoURL: '{{ .metadata.annotations.repo_url }}'
 
-# Every Application lands in this Argo CD project.
+# Default Argo CD project for fleet entries. Each workload entry specifies its own team project.
 project: default
 
 # Application labels for every entry of the group (a group file sets them);
@@ -58,8 +58,11 @@ syncPolicy:
 
 # One entry per ApplicationSet; the key is its name, the thing it installs.
 # Per entry:
+#   workloads    a spoke list of name, namespace and path entries. Set project
+#                to the team AppProject. An empty list generates no Applications.
+#                Workloads sync manually by default and use no cluster selector.
 #   enabled      false skips it (default true).
-#   selector     the clusters generator's selector. Required: an entry never
+#   selector     required for the clusters generator. A fleet entry never
 #                matches every cluster by accident.
 #   gitFiles     a git files path: the generator becomes the clusters
 #                generator times one entry per matching file (repoURL and

@@ -1,0 +1,45 @@
+{{- /* DevEx manages ApplicationSets in the agent namespace through its own project. */ -}}
+{{- if ne .Release.Namespace "workload-agent" }}{{ fail "install DevEx in workload-agent" }}{{ end }}
+{{- $repo := required "devex.repository.url is required" .Values.devex.repository.url }}
+{{- $charts := required "chartRepoURL is required" .Values.chartRepoURL }}
+{{- $project := required "devex.harnessProjectId is required" .Values.devex.harnessProjectId }}
+{{- if not (regexMatch "^[a-zA-Z_][a-zA-Z0-9_]*$" $project) }}{{ fail "invalid DevEx project ID" }}{{ end }}
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: devex-admin
+  namespace: {{ .Release.Namespace }}
+spec:
+  description: Manage team ApplicationSets on this spoke
+  sourceRepos:
+    {{- range $url := uniq (list $repo $charts) }}
+    {{- if not (regexMatch "^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]+$" $url) }}{{ fail "use HTTPS Git URLs without credentials" }}{{ end }}
+    - {{ $url | quote }}
+    {{- end }}
+  destinations:
+    - server: https://kubernetes.default.svc.cluster.local
+      namespace: {{ .Release.Namespace }}
+  destinationServiceAccounts:
+    - server: https://kubernetes.default.svc.cluster.local
+      namespace: {{ .Release.Namespace }}
+      defaultServiceAccount: devex-appsets
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist: []
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: ApplicationSet
+---
+apiVersion: gitops.harness.io/v1alpha1
+kind: HarnessGitopsProjectMapping
+metadata:
+  name: devex-admin
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  agentRef:
+    name: {{ required "agentName is required" .Values.agentName | quote }}
+  appProject: devex-admin
+  projectId: {{ $project | quote }}
+  autoCreateServiceEnv: false

@@ -3,6 +3,7 @@ labels:
   cluster: '{{ .name }}'
 
 applicationSets:
+  # Install the controller that registers spoke agents and project mappings with Harness.
   hga-controller:
     name: '{{ .name }}-hga-controller'
     selector:
@@ -19,6 +20,8 @@ applicationSets:
             manager:
               zapDevelopment: false
 
+  # Install one GitOps agent and Argo CD runtime per matching agent file.
+  # Each file overrides the shared defaults for that spoke.
   agents:
     name: '{{ .name }}-{{ trimSuffix ".yaml" .path.filename }}'
     labels:
@@ -90,6 +93,8 @@ applicationSets:
               value: '{{ .runtimeName }}-token'
               forceString: true
 
+  # Install External Secrets Operator and its CRDs on the spoke.
+  # This controller watches the namespace used for agent registration.
   external-secrets:
     name: '{{ .name }}-external-secrets'
     selector:
@@ -107,6 +112,8 @@ applicationSets:
           valueFiles:
             - '$values/fleet-registration/spoke-bootstrap/external-secrets/default/values.yaml'
 
+  # Sync the organisation API key from OpenBao for the registration controller.
+  # Each registered agent connects to Harness with its own token.
   org-key:
     name: '{{ .name }}-org-key'
     gitFiles: 'fleet-registration/spoke-bootstrap/external-secrets/resources/{{ .name }}.yaml'
@@ -135,8 +142,10 @@ applicationSets:
               server: '{{ .openbao.server }}'
               caConfigMap: '{{ .openbao.caConfigMap }}'
 
-  team-access:
-    name: '{{ .name }}-team-access'
+  # Platform reviews the DevEx teams-bootstrap/<cluster-key>.yaml file.
+  # One sync creates namespaces, deployers, AppProjects, mappings and the spoke connection.
+  teams-bootstrap:
+    name: '{{ .name }}-teams-bootstrap'
     # Review project and deployer bindings together before granting access.
     manualSync: true
     gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
@@ -145,6 +154,8 @@ applicationSets:
         fleet_member: spoke
         enable_agents: "true"
         enable_workload_access: "true"
+        enable_external_secrets: "true"
+        enable_workload_destination: "true"
       matchExpressions:
         - key: tenant
           operator: Exists
@@ -152,20 +163,23 @@ applicationSets:
           operator: Exists
     destination:
       namespace: workload-agent
-    syncOptions: [ServerSideApply=true]
+    syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]
     sources:
       - ref: values
+      - ref: devex
+        repoURL: '{{ .devex.repository.url }}'
+        targetRevision: '{{ .devex.repository.revision }}'
       - path: charts/teams-bootstrap
         helm:
           releaseName: workload-team-access
           valueFiles:
-            - '$values/{{ .path.path }}/{{ .path.filename }}'
+            - '$devex/{{ .devex.repository.path }}/teams-bootstrap/{{ .devex.clusterKey }}.yaml'
           parameters:
             - name: agentName
               value: '{{ .name }}'
               forceString: true
             - name: repoURL
-              value: '{{ .metadata.annotations.repo_url }}'
+              value: '{{ .devex.repository.url }}'
               forceString: true
             - name: tenant
               value: '{{ .metadata.labels.tenant }}'
@@ -173,73 +187,7 @@ applicationSets:
             - name: environment
               value: '{{ .metadata.labels.environment }}'
               forceString: true
-
-  devex-bootstrap:
-    name: '{{ .name }}-devex-bootstrap'
-    manualSync: true
-    selector:
-      matchLabels:
-        fleet_member: spoke
-        tenant: bu1
-        environment: staging
-        enable_agents: "true"
-        enable_workload_access: "true"
-        enable_workload_destination: "true"
-        enable_external_secrets: "true"
-        enable_devex_bootstrap: "true"
-      matchExpressions:
-        - key: name
-          operator: In
-          values: [spoke-staging]
-    destination:
-      namespace: workload-agent
-    sources:
-      - path: devex-team/staging
-        kustomize: {}
-
-  repository:
-    name: '{{ .name }}-repository'
-    selector:
-      matchLabels:
-        fleet_member: spoke
-        enable_agents: "true"
-        enable_workload_access: "true"
-      matchExpressions:
-        - key: tenant
-          operator: Exists
-    destination:
-      namespace: workload-agent
-    syncOptions: [ServerSideApply=true]
-    sources:
-      - path: charts/fleet-secret
-        helm:
-          releaseName: spoke-repository
-          valuesObject:
-            mode: repository
-            repository:
-              url: '{{ .metadata.annotations.repo_url }}'
-
-  workload-destination:
-    name: '{{ .name }}-workload-destination'
-    gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
-    selector:
-      matchLabels:
-        fleet_member: spoke
-        enable_agents: "true"
-        enable_external_secrets: "true"
-        enable_workload_access: "true"
-        enable_workload_destination: "true"
-      matchExpressions:
-        - key: tenant
-          operator: Exists
-        - key: environment
-          operator: Exists
-    destination:
-      namespace: workload-agent
-    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true, ServerSideApply=true]
-    sources:
-      - ref: values
-      # The existing spoke ESO watches hga-system only. Reuse its CRDs and webhook.
+      # Reuse the spoke CRDs and webhook. This controller watches the agent namespace.
       - path: charts/external-secrets
         helm:
           releaseName: workload-access-eso
@@ -249,6 +197,7 @@ applicationSets:
         helm:
           releaseName: workload-destination
           valueFiles:
+            - '$devex/{{ .devex.repository.path }}/teams-bootstrap/{{ .devex.clusterKey }}.yaml'
             - '$values/{{ .path.path }}/{{ .path.filename }}'
           parameters:
             - name: mode
@@ -258,4 +207,57 @@ applicationSets:
               forceString: true
             - name: environment
               value: '{{ .metadata.labels.environment }}'
+              forceString: true
+            - name: devexEnabled
+              value: '{{ default "false" (index .metadata.labels "enable_devex_bootstrap") }}'
+            - name: chartRepoURL
+              value: '{{ .metadata.annotations.repo_url }}'
+              forceString: true
+            - name: chartRevision
+              value: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
+              forceString: true
+
+  # Register the DevEx repository and install the admin project, mapping and entry
+  # ApplicationSet. The spoke then reads the DevEx bootstrap folder directly.
+  devex-bootstrap:
+    name: '{{ .name }}-devex-bootstrap'
+    manualSync: true
+    gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
+    selector:
+      matchLabels:
+        fleet_member: spoke
+        enable_agents: "true"
+        enable_workload_access: "true"
+        enable_workload_destination: "true"
+        enable_external_secrets: "true"
+        enable_devex_bootstrap: "true"
+      matchExpressions:
+        - key: tenant
+          operator: Exists
+        - key: environment
+          operator: Exists
+    destination:
+      namespace: workload-agent
+    sources:
+      - ref: values
+      - path: charts/fleet-secret
+        helm:
+          releaseName: spoke-repository
+          parameters:
+            - name: mode
+              value: repository
+            - name: repository.url
+              value: '{{ .devex.repository.url }}'
+              forceString: true
+      - path: charts/devex-bootstrap
+        helm:
+          releaseName: devex-bootstrap
+          valueFiles:
+            - '$values/{{ .path.path }}/{{ .path.filename }}'
+          parameters:
+            - name: agentName
+              value: '{{ .name }}'
+              forceString: true
+            - name: chartRepoURL
+              value: '{{ .metadata.annotations.repo_url }}'
               forceString: true

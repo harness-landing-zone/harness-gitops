@@ -1,6 +1,13 @@
+{{- /*
+Render one ApplicationSet per catalogue entry. The hub selects registered clusters.
+On a spoke, entries with a workloads list use the team template in _workloads.tpl.
+*/ -}}
 {{- $group := required "group is required: the installer sets it from the group file's name" .Values.group }}
 {{- range $name, $set := .Values.applicationSets }}
 {{- if ne $set.enabled false }}
+{{- if hasKey $set "workloads" }}
+{{- include "application-sets.workloads" (dict "set" $set "name" $name "values" $.Values "group" $group) }}
+{{- else }}
 {{- /* Sources: either the entry's own list, or built from the add-on form. */}}
 {{- $sources := list }}
 {{- if or $set.chartName $set.path }}
@@ -93,5 +100,6 @@ spec:
         -
           {{- toYaml (merge (deepCopy .) (dict "repoURL" $.Values.repoURL "targetRevision" $.Values.revision)) | nindent 10 }}
         {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

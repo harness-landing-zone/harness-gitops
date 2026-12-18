@@ -1,0 +1,6 @@
+# Platform installs one DevEx entry point per spoke.
+apiVersion: v2
+name: devex-bootstrap
+description: Registers the DevEx admin project and bootstraps its repository on a spoke.
+type: application
+version: 0.1.0
