@@ -1,21 +1,32 @@
 # DevEx on Staging
 
-DevEx requests team access through a pull request to the
-[Staging team list](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml).
-Platform Engineering reviews the request and uses the
-[team chart](../charts/teams-bootstrap/) to create one AppProject and Harness
-mapping per team and a dedicated deployer in each namespace. DevEx maintains the ApplicationSets
-in [staging/](staging/). The hub installs them on the spoke after review.
+DevEx proposes team access in the [Staging team list](bootstrap/teams-bootstrap/staging-cluster.yaml).
+Platform Engineering reviews the request and owns the [team chart](../charts/teams-bootstrap/).
+DevEx manages the [workload catalogue](bootstrap/workloads/staging-cluster.yaml)
+on the spoke.
 
-| ApplicationSet | Argo CD project | BU1 project | Approved namespaces | Generated Application |
-| --- | --- | --- | --- | --- |
-| [Team A](staging/team-a.yaml) | `team-a` | `team_a` | `team-a-staging`, `team-a-test` | `team-a-staging-hello` |
-| [Team B](staging/team-b.yaml) | `team-b` | `team_b` | `team-b-staging`, `team-b-test` | None until the first entry |
+## What to look for in Harness
+
+Open **Business Unit 1 → GitOps Admin → Applications**. The agent identifies
+which cluster reconciles each Application.
+
+| Agent | Argo CD project | Application | What to review |
+| --- | --- | --- | --- |
+| Hub | `bu1-admin` | `spoke-staging-teams-bootstrap` | Team namespaces, deployer permissions, AppProjects, mappings and the workload destination |
+| Hub | `bu1-admin` | `spoke-staging-devex-bootstrap` | DevEx repository, spoke admin access and entry ApplicationSet |
+| Staging | `devex-admin` | `devex-staging-cluster` | The [DevEx workloads ApplicationSet](bootstrap/workloads-appset.yaml) |
+| Staging | `devex-admin` | `workloads-staging-cluster` | The Team A and Team B ApplicationSets |
+
+The two hub Applications use the [BU1 hub mapping](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml).
+Viewing them requires access to BU1 GitOps Admin. The mapping alone grants
+no user permissions. Use a viewer-only account to check resource-tree access.
+Project Admin includes edit, sync and delete permissions. Check inherited
+roles at the organisation and account levels as well.
 
 ## Add an application
 
-Add a unique name, an approved namespace and a workload directory to the team's `list.elements`.
-Team A's example uses the [Hello workload](apps/team-a/staging/).
+Add an entry to the team's `workloads` list in the [Staging catalogue](bootstrap/workloads/staging-cluster.yaml).
+Team A's [Hello workload](apps/team-a/staging/) uses this entry.
 
 ```yaml
 - name: hello
@@ -23,41 +34,47 @@ Team A's example uses the [Hello workload](apps/team-a/staging/).
   path: devex-team/apps/team-a/staging
 ```
 
-The spoke ApplicationSet controller generates one Application per entry.
-Each template fixes the team project. Its AppProject limits deployments to
-the team's approved namespaces. Adding a namespace alone creates no workload.
-For a fork, update the source URL and revision in both templates to match
-the registered repository.
+The [shared chart](../charts/application-sets/) generates one ApplicationSet
+per team. Each generated Application uses the team's AppProject and deploys
+through its namespace's service account. Team B has an empty workload list.
 
-Preview the two ApplicationSets and the example workload locally.
+| Team | Argo CD project | Harness project ID | Approved namespaces |
+| --- | --- | --- | --- |
+| Team A | `team-a` | `team_a` | `team-a-staging`, `team-a-test` |
+| Team B | `team-b` | `team_b` | `team-b-staging`, `team-b-test` |
+
+Preview the team ApplicationSets and Hello workload from the repository root.
+For a fork, use the repository URL and revision in the
+[Staging spoke settings](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml).
 
 ```sh
-kubectl kustomize devex-team/staging
+helm template devex-workloads charts/application-sets \
+  -f devex-team/bootstrap/workloads/staging-cluster.yaml \
+  --set-string group=staging-cluster,revision=feat/ra-architecture \
+  --set-string repoURL=https://github.com/harness-landing-zone/harness-gitops.git
 kubectl kustomize devex-team/apps/team-a/staging
 ```
 
 ## Roll out Staging
 
-1. On the hub, review and manually sync `spoke-staging-team-access` with
-   pruning off. Confirm all four namespaces are Active, both mappings are
-   Ready on the spoke and the
-   [workload destination](../fleet-registration/spoke-bootstrap/workloads/README.md)
-   is synced. The destination syncs automatically and may retry while new
-   namespaces are pending. Check that each deployer can write only in its own namespace.
-2. Review and manually sync `spoke-staging-devex-bootstrap` on the hub with
-   pruning off. Its resource tree should show two ApplicationSets. Check
-   their status in the spoke's `workload-agent` namespace.
-3. In BU1's Team A project, manually sync `team-a-staging-hello` if needed.
-   Check that the Deployment is Ready and the Service has a ready endpoint.
-   Team B has no sample workload.
+1. Verify the BU1 mapping is Ready and both hub Applications belong to
+   `bu1-admin`. Platform reviews and manually syncs Teams Bootstrap with
+   pruning off. Confirm the four namespaces, team mappings and workload
+   destination are ready.
+2. Platform reviews and manually syncs DevEx Bootstrap with pruning off.
+3. On the Staging agent, an authorised operator syncs `devex-staging-cluster`
+   followed by `workloads-staging-cluster`. Verify both team ApplicationSets.
+4. In BU1's Team A project, sync `team-a-staging-hello` if needed. Verify
+   that the Deployment is Ready and the Service has a ready endpoint.
 
-### Upgrading from the standalone Application
+### Existing installations
 
-Wait until both hub Applications show the new revision and manual sync.
-Keep pruning off throughout the handover. Sync Team Access first so that
-it takes over the existing AppProjects and mappings in place. Check their
-identities and mapping readiness before syncing the DevEx bootstrap.
-Verify that the existing Hello Application keeps its UID and gains
-`team-a-staging` as its ApplicationSet owner. If the old hub Application
-still lists a resource for pruning, check its tracking label before cleanup.
-Do not prune a live team mapping or the Hello Application during this move.
+When moving the two hub Applications from `platform-admin`, keep their names
+and destinations unchanged. Check their new project and resource trees
+before syncing. Changing the project alone requires no workload redeployment.
+
+For an upgrade from the standalone Hello Application, keep pruning off during
+the handover. Verify the team AppProjects and mappings retain their identities,
+then check that Hello retains its UID and gains the `team-a-staging`
+ApplicationSet as its owner. Investigate any remaining prune candidates
+before removing resources.

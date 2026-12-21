@@ -64,6 +64,14 @@ spec:
               - name: applicationSets.org-key.selector.matchLabels.name
                 value: '{{ .name }}'
                 forceString: true
+              # Only BU1's two manual bootstrap Applications use the shared BU1 hub project.
+              # The parent and infrastructure Applications stay in Platform Admin.
+              - name: applicationSets.teams-bootstrap.project
+                value: &bootstrapProject '{{ if eq (index .metadata.labels "tenant") "bu1" }}bu1-admin{{ else }}platform-admin{{ end }}'
+                forceString: true
+              - name: applicationSets.devex-bootstrap.project
+                value: *bootstrapProject
+                forceString: true
               - name: applicationSets.teams-bootstrap.selector.matchLabels.name
                 value: '{{ .name }}'
                 forceString: true

@@ -48,7 +48,8 @@ namespaces, role-based access control (RBAC) and offboarding.
 
 | Component | Responsibility and reason for its permissions |
 |---|---|
-| Hub Argo CD | Uses [`platform-admin`](../charts/hub-bootstrap/templates/root-appset.yaml) and a [cluster-admin connection per spoke](../workshop/2-clusters/k3d.sh) to install namespaces, CRDs, controllers and RBAC consistently across clusters. |
+| Hub Argo CD | Uses [`platform-admin`](../charts/hub-bootstrap/templates/root-appset.yaml) for fleet infrastructure and a [cluster-admin connection per spoke](../workshop/2-clusters/k3d.sh). |
+| BU1 bootstrap | The hub reconciles Teams Bootstrap and DevEx Bootstrap under [`bu1-admin`](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml). The mapping exposes these Applications in BU1 GitOps Admin. Harness roles determine who can view or sync them. |
 | Spoke `hga-system` | ESO supplies the BU1 key to the Harness GitOps Agent controller. It reconciles the [agent resource](../charts/agent-onboarding/templates/harness.yaml) locally, so the runtime token stays on the spoke. |
 | Spoke `workload-agent` | [Runtime defaults](../fleet-registration/spoke-bootstrap/agents/default/agents.yaml) disable cluster roles and the implicit in-cluster destination. A [local Role](../charts/agent-onboarding/templates/agent-rbac.yaml) lets the agent watch Deployments and StatefulSets in its namespace for health checks. |
 

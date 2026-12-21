@@ -106,7 +106,15 @@ Create or verify the `bu1gitopsadmin` Harness project in `bu1` before
 syncing the configuration Application. Stage 1 creates only the two team
 projects by default. Review the [configuration chart](../../charts/gitops-agents-config/README.md),
 sync without pruning and check that the BU1 mapping reports `Ready=True`.
-Teams Bootstrap and DevEx Bootstrap still use `platform-admin`.
+For spokes registered with `tenant: bu1`, [Fleet Member Bootstrap](../../fleet-registration/bootstrap/fleet-member-bootstrap.yaml)
+assigns Teams Bootstrap and DevEx Bootstrap to the hub's `bu1-admin` AppProject.
+Both sync manually. The parent, controller, agent, External Secrets and
+organisation key stay in `platform-admin`.
+
+In **Business Unit 1 → GitOps Admin → Applications**, check both bootstrap
+Applications with a Project Viewer account. Verify that resource trees are
+visible and that sync, edit and delete are unavailable. Check for additional
+role assignments that grant those actions. Project Admin includes them.
 
 If another Application already owns either resource, stop before syncing.
 Transfer tracking ownership after verifying the previous source no longer
