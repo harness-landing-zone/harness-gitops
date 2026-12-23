@@ -1,0 +1,5 @@
+apiVersion: v2
+name: hub-bootstrap
+description: Installs the hub cluster registration, platform AppProject and fleet bootstrap after the Argo CD CRDs.
+type: application
+version: 0.1.0

@@ -1,0 +1,44 @@
+{{- /*
+Platform installs this entry ApplicationSet on the spoke.
+It creates one Application in the mapped DevEx admin project.
+That Application reads only workloads-appset.yaml from the DevEx bootstrap directory.
+*/ -}}
+{{- $repo := .Values.devex.repository }}
+{{- $path := required "devex.repository.path is required" $repo.path }}
+{{- if or (hasPrefix "/" $path) (ne (clean $path) $path) (has ".." (splitList "/" $path)) }}
+{{- fail "use a relative DevEx bootstrap directory" }}
+{{- end }}
+{{- $key := required "devex.clusterKey is required" .Values.devex.clusterKey }}
+{{- if or (gt (len $key) 48) (not (regexMatch "^[a-z0-9]+(-[a-z0-9]+)*$" $key)) }}{{ fail "invalid devex.clusterKey" }}{{ end }}
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: devex-bootstrap
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        elements:
+          - clusterKey: {{ $key | quote }}
+  template:
+    metadata:
+      name: 'devex-{{ "{{ .clusterKey }}" }}'
+    spec:
+      project: devex-admin
+      source:
+        repoURL: {{ $repo.url | quote }}
+        targetRevision: {{ required "devex.repository.revision is required" $repo.revision | quote }}
+        path: {{ $path | quote }}
+        directory:
+          recurse: false
+          include: workloads-appset.yaml
+      destination:
+        server: https://kubernetes.default.svc.cluster.local
+        namespace: {{ .Release.Namespace }}

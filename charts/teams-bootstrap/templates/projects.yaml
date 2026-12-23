@@ -1,0 +1,59 @@
+{{- /* One AppProject and Harness mapping per team, with one deployer per destination. */ -}}
+{{- $agent := required "agentName is required" .Values.agentName }}
+{{- $repo := required "repoURL is required" .Values.repoURL }}
+{{- if not (regexMatch "^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]+$" $repo) }}
+{{- fail "repoURL must be an HTTPS Git URL without credentials" }}
+{{- end }}
+{{- $server := "https://kubernetes.default.svc.cluster.local" }}
+{{- $projects := dict }}
+{{- range $team := .Values.teams }}
+{{- $name := required "each team needs a name" $team.name }}
+{{- $project := required (printf "%s needs a harnessProjectId" $name) $team.harnessProjectId }}
+{{- if not (regexMatch "^[a-zA-Z_][a-zA-Z0-9_]*$" $project) }}
+{{- fail (printf "invalid Harness project identifier for %s" $name) }}
+{{- end }}
+{{- if hasKey $projects $project }}{{ fail (printf "duplicate Harness project %q" $project) }}{{ end }}
+{{- $_ := set $projects $project true }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  description: {{ printf "%s %s" $name $.Values.environment | replace "-" " " | title | quote }}
+  sourceRepos:
+    - {{ $repo | quote }}
+  destinations:
+    {{- range $namespace := $team.namespaces }}
+    - server: {{ $server }}
+      namespace: {{ $namespace | quote }}
+    {{- end }}
+  destinationServiceAccounts:
+    {{- range $namespace := $team.namespaces }}
+    - server: {{ $server }}
+      namespace: {{ $namespace | quote }}
+      defaultServiceAccount: {{ printf "%s-deployer" $namespace | quote }}
+    {{- end }}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
+---
+apiVersion: gitops.harness.io/v1alpha1
+kind: HarnessGitopsProjectMapping
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  agentRef:
+    name: {{ $agent | quote }}
+  appProject: {{ $name | quote }}
+  projectId: {{ $project | quote }}
+  autoCreateServiceEnv: false
+{{- end }}

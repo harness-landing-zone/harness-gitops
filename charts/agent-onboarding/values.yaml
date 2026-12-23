@@ -1,0 +1,58 @@
+# Platform onboards one organisation agent. The workshop supplies team policy
+# separately through charts/teams-bootstrap and devex-team/bootstrap/teams-bootstrap/.
+
+# Harness organization identifier (lowercase letters and digits only), read
+# from the registered spoke's tenant label.
+tenant: ""
+
+# Set by the Platform's generated spoke agent Application.
+agent:
+  # DNS-1123 name used by the HarnessGitopsAgent and its project mappings.
+  name: ""
+  # Harness agent identifier (underscores, e.g. bu1_dev).
+  identifier: ""
+  accountId: ""
+  apiKeySecretRef: ""
+  tokenSecretRef: ""
+  operator: ARGO
+  type: MANAGED_ARGO_PROVIDER
+
+# Default server used when a team destination omits both server and name.
+defaultDestinationServer: https://kubernetes.default.svc.cluster.local
+
+allowedNamespaceResources:
+  - group: ""
+    kind: ConfigMap
+  - group: ""
+    kind: Pod
+  - group: ""
+    kind: Secret
+  - group: ""
+    kind: Service
+  - group: ""
+    kind: ServiceAccount
+  - group: ""
+    kind: PersistentVolumeClaim
+  - group: "apps"
+    kind: Deployment
+  - group: "apps"
+    kind: ReplicaSet
+  - group: "apps"
+    kind: StatefulSet
+  - group: "apps"
+    kind: DaemonSet
+  - group: "batch"
+    kind: Job
+  - group: "batch"
+    kind: CronJob
+  - group: "networking.k8s.io"
+    kind: Ingress
+  - group: "networking.k8s.io"
+    kind: NetworkPolicy
+  - group: "autoscaling"
+    kind: HorizontalPodAutoscaler
+  - group: "policy"
+    kind: PodDisruptionBudget
+
+# Optional inline teams. The workshop leaves this empty.
+teams: {}

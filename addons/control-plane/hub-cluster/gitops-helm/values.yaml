@@ -1,0 +1,8 @@
+# The runtime retains only its bootstrap mapping. Business units use gitops-agents-config.
+projectMappings:
+  # Match the organisation and project selected in Stage 1.
+  - name: hub-admin
+    appProject: platform-admin
+    orgId: gitops_reference
+    projectId: gitops_admin
+    autoCreateServiceEnv: false

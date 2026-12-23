@@ -1,0 +1,30 @@
+# Each entry selects a namespace allowed by Team A's AppProject.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: team-a-staging
+  namespace: workload-agent
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        elements:
+          - name: hello
+            namespace: team-a-staging
+            path: devex-team/apps/team-a/staging
+  template:
+    metadata:
+      name: 'team-a-staging-{{ .name }}'
+    spec:
+      project: team-a
+      source:
+        repoURL: https://github.com/harness-landing-zone/harness-gitops.git
+        targetRevision: feat/ra-architecture
+        path: '{{ .path }}'
+      destination:
+        server: https://kubernetes.default.svc.cluster.local
+        namespace: '{{ .namespace }}'

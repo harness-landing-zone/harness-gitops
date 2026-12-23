@@ -1,0 +1,228 @@
+{{- /*
+Registers the Kubernetes cluster where the spoke’s Argo CD runs as a deployment destination.
+Argo CD can impersonate the designated deployer in each approved team namespace.
+*/ -}}
+{{- if eq .Values.mode "workload-destination" }}
+{{- include "fleet-secret.validateCommon" . }}
+{{- if ne .Release.Namespace "workload-agent" }}
+{{- fail "workload-destination must be installed in workload-agent" }}
+{{- end }}
+{{- $_ := required "environment is required for workload-destination" .Values.environment }}
+{{- if or (not (kindIs "slice" .Values.teams)) (not .Values.teams) }}
+{{- fail "teams must list the approved teams" }}
+{{- end }}
+{{- $namespaces := list }}
+{{- $seenTeams := dict }}
+{{- range $team := .Values.teams }}
+{{- $name := required "each team needs a name" $team.name }}
+{{- if not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $name) }}
+{{- fail (printf "invalid team name %q" $name) }}
+{{- end }}
+{{- if hasKey $seenTeams $name }}{{ fail (printf "duplicate team %q" $name) }}{{ end }}
+{{- $_ := set $seenTeams $name true }}
+{{- if or (not (kindIs "slice" $team.namespaces)) (not $team.namespaces) }}
+{{- fail (printf "%s must list at least one namespace" $name) }}
+{{- end }}
+{{- range $namespace := $team.namespaces }}
+{{- if or (not (kindIs "string" $namespace)) (gt (len $namespace) 63) (not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $namespace)) }}
+{{- fail (printf "invalid team namespace %q" $namespace) }}
+{{- end }}
+{{- if not (hasPrefix (printf "%s-" $name) $namespace) }}{{ fail (printf "%s must start with %s-" $namespace $name) }}{{ end }}
+{{- $namespaces = append $namespaces $namespace }}
+{{- end }}
+{{- end }}
+{{- if ne (len $namespaces) (len (uniq $namespaces)) }}
+{{- fail "namespaces must not contain duplicates" }}
+{{- end }}
+{{- $connectionNamespaces := $namespaces }}
+{{- if not (kindIs "bool" .Values.devexEnabled) }}{{ fail "devexEnabled must be a boolean" }}{{ end }}
+{{- if .Values.devexEnabled }}
+{{- $key := required "devex.clusterKey is required" .Values.devex.clusterKey }}
+{{- if or (gt (len $key) 48) (not (regexMatch "^[a-z0-9]+(-[a-z0-9]+)*$" $key)) }}{{ fail "invalid devex.clusterKey" }}{{ end }}
+{{- /* DevEx manages ApplicationSets in the agent namespace. Never grant team RBAC there. */}}
+{{- $connectionNamespaces = append $namespaces .Release.Namespace }}
+{{- end }}
+{{- $name := "workload-destination" }}
+{{- $token := printf "%s-token" $name }}
+{{- $reader := printf "%s-reader" $name }}
+{{- $eso := "workload-access-eso" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+automountServiceAccountToken: false
+---
+# POC only. Kubernetes populates token and ca.crt. Platform owns rotation.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $token }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubernetes.io/service-account.name: {{ $name }}
+type: kubernetes.io/service-account-token
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $reader }}
+  namespace: {{ .Release.Namespace }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $reader }}
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ $token }}]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $reader }}
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $reader }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $reader }}
+    namespace: {{ .Release.Namespace }}
+---
+# ESO authenticates to the local Kubernetes provider as the reader.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $eso }}
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts/token"]
+    resourceNames: [{{ $reader }}]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $eso }}
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $eso }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $eso }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  controller: {{ $eso }}
+  provider:
+    kubernetes:
+      remoteNamespace: {{ .Release.Namespace }}
+      server:
+        caProvider:
+          type: ConfigMap
+          name: kube-root-ca.crt
+          key: ca.crt
+      auth:
+        serviceAccount:
+          name: {{ $reader }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  refreshInterval: {{ .Values.refreshInterval | quote }}
+  secretStoreRef:
+    kind: SecretStore
+    name: {{ $name }}
+  data:
+    - secretKey: token
+      remoteRef:
+        key: {{ $token }}
+        property: token
+    - secretKey: ca
+      remoteRef:
+        key: {{ $token }}
+        property: ca.crt
+  target:
+    name: {{ $name }}
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      metadata:
+        labels:
+          argocd.argoproj.io/secret-type: cluster
+          {{- if .Values.devexEnabled }}
+          devex_bootstrap: "true"
+          devex_cluster: {{ .Values.devex.clusterKey | quote }}
+          environment: {{ .Values.environment | quote }}
+        annotations:
+          devex_repo_url: {{ required "DevEx repository URL is required" .Values.devex.repository.url | quote }}
+          devex_revision: {{ required "DevEx revision is required" .Values.devex.repository.revision | quote }}
+          devex_path: {{ required "DevEx bootstrap path is required" .Values.devex.repository.path | quote }}
+          chart_repo_url: {{ required "chartRepoURL is required" .Values.chartRepoURL | quote }}
+          chart_revision: {{ required "chartRevision is required" .Values.chartRevision | quote }}
+          {{- end }}
+      data:
+        name: {{ .Values.cluster.name | quote }}
+        server: https://kubernetes.default.svc.cluster.local
+        namespaces: {{ join "," $connectionNamespaces | quote }}
+        clusterResources: "false"
+        config: '{"bearerToken":"{{`{{ .token }}`}}","tlsClientConfig":{"caData":"{{`{{ .ca | b64enc }}`}}"}}'
+{{- range $namespace := $namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace | quote }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "endpoints", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    resourceNames: [{{ printf "%s-deployer" $namespace | quote }}]
+    verbs: ["impersonate"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

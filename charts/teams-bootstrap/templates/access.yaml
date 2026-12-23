@@ -1,0 +1,87 @@
+{{- /* Create one isolated deployer in each namespace listed for a team. */ -}}
+{{- $tenant := required "tenant is required for access" .Values.tenant }}
+{{- $environment := required "environment is required for access" .Values.environment }}
+{{- if or (gt (len $environment) 63) (not (regexMatch "^[a-z0-9]+(-[a-z0-9]+)*$" $environment)) }}
+{{- fail "environment must be a DNS label" }}
+{{- end }}
+{{- if or (not (kindIs "slice" .Values.teams)) (not .Values.teams) }}
+{{- fail "teams must list the approved teams" }}
+{{- end }}
+{{- $workloads := dict
+  "" (list "configmaps" "services" "persistentvolumeclaims")
+  "apps" (list "deployments" "replicasets" "statefulsets" "daemonsets")
+  "batch" (list "jobs" "cronjobs")
+  "networking.k8s.io" (list "ingresses" "networkpolicies")
+  "autoscaling" (list "horizontalpodautoscalers")
+  "policy" (list "poddisruptionbudgets")
+}}
+{{- $seenTeams := dict }}
+{{- $seenNamespaces := dict }}
+{{- range $team := .Values.teams }}
+{{- $name := required "each team needs a name" $team.name }}
+{{- if not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $name) }}
+{{- fail (printf "invalid team name %q" $name) }}
+{{- end }}
+{{- if hasKey $seenTeams $name }}{{ fail (printf "duplicate team %q" $name) }}{{ end }}
+{{- $_ := set $seenTeams $name true }}
+{{- if or (not (kindIs "slice" $team.namespaces)) (not $team.namespaces) }}
+{{- fail (printf "%s must list at least one namespace" $name) }}
+{{- end }}
+{{- range $namespace := $team.namespaces }}
+{{- if or (not (kindIs "string" $namespace)) (gt (len $namespace) 63) (not (regexMatch "^team-[a-z0-9]+(-[a-z0-9]+)*$" $namespace)) }}
+{{- fail (printf "invalid team namespace %q" $namespace) }}
+{{- end }}
+{{- if hasKey $seenNamespaces $namespace }}{{ fail (printf "duplicate namespace %q" $namespace) }}{{ end }}
+{{- $_ := set $seenNamespaces $namespace true }}
+{{- if not (hasPrefix (printf "%s-" $name) $namespace) }}{{ fail (printf "%s must start with %s-" $namespace $name) }}{{ end }}
+{{- $deployer := printf "%s-deployer" $namespace }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace | quote }}
+  labels:
+    tenant: {{ $tenant | quote }}
+    environment: {{ $environment | quote }}
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    helm.sh/resource-policy: keep
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $deployer | quote }}
+  namespace: {{ $namespace | quote }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $deployer | quote }}
+  namespace: {{ $namespace | quote }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list", "watch"]
+  {{- range $group, $resources := $workloads }}
+  - apiGroups: [{{ $group | quote }}]
+    resources: {{ toJson $resources }}
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $deployer | quote }}
+  namespace: {{ $namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $deployer | quote }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $deployer | quote }}
+    namespace: {{ $namespace | quote }}
+{{- end }}
+{{- end }}

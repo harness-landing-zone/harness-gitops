@@ -1,0 +1,135 @@
+# Public add-on catalogue for bootstrap/cluster-addons.yaml, rendered by
+# charts/application-sets.
+# Every Application it generates gets the label group: addons.
+#
+# Hub labels enable External Secrets and OpenBao. The account agent uses
+# the registered hub identity and a manual sync for upgrades.
+# Spoke ESO is installed by the spoke bootstrap catalogue.
+#
+# Harness indexes an Application's labels only when it is created, and
+# renaming an Application creates a new one beside the old. Change a name or a
+# label only together with a handover.
+# Optional values for the chart shorthand, in order:
+# addons/defaults/<chartName>/values.yaml, then
+# addons/clusters/<cluster>/<chartName>/values.yaml.
+addonValueFiles:
+  - addons/defaults
+  - 'addons/clusters/{{ .name }}'
+
+applicationSets:
+
+  # Install External Secrets Operator on the hub so it can sync spoke
+  # connection details from OpenBao into Argo CD cluster Secrets.
+  external-secrets:
+    selector:
+      matchLabels:
+        fleet_member: hub-cluster
+        enable_external_secrets: "true"
+      matchExpressions:
+        - {key: addons, operator: NotIn, values: [self]}
+    name: '{{ .name }}-external-secrets'
+    destination:
+      namespace: external-secrets
+    syncOptions:
+      - CreateNamespace=true
+      # The ESO CRDs exceed the client-side annotation limit.
+      - ServerSideApply=true
+    path: charts/external-secrets
+    releaseName: external-secrets
+    valuesObject:
+      extraEnv:
+        - name: VAULT_TLS_SERVER_NAME
+          value: localhost
+
+  # In-memory OpenBao for local k3d. The workshop configures its generated CA
+  # and Kubernetes auth before the hub-openbao store can read cluster connections.
+  openbao:
+    selector:
+      matchLabels:
+        fleet_member: hub-cluster
+        enable_openbao: "true"
+      matchExpressions:
+        - {key: addons, operator: NotIn, values: [self]}
+    name: '{{ .name }}-openbao'
+    destination:
+      namespace: openbao
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    path: charts/openbao
+    releaseName: openbao
+    additionalSources:
+      # Read the store and its service account from the selected hub's folder.
+      - path: 'addons/control-plane/{{ .name }}/openbao-store'
+
+  # Manage this hub's existing account agent and Argo CD after the initial Helm install.
+  # Keep the original release identity. Platform reviews each upgrade and leaves pruning off.
+  hub-agent:
+    name: '{{ .name }}-agent'
+    manualSync: true
+    selector:
+      matchLabels:
+        fleet_member: hub-cluster
+      matchExpressions:
+        - key: environment
+          operator: Exists
+        - key: addons
+          operator: NotIn
+          values: [self]
+    destination:
+      namespace: hga-hub-agent
+    syncOptions: [ServerSideApply=true, FailOnSharedResource=true, Prune=false]
+    sources:
+      - ref: values
+      - path: charts/gitops-helm
+        helm:
+          releaseName: hga-hub-agent
+          valueFiles:
+            - '$values/hub/account-agent.yaml'
+            - '$values/addons/control-plane/{{ .name }}/gitops-helm/values.yaml'
+          # Match the account identity, endpoints and token reference installed by hub.tf.
+          valuesObject:
+            harnessAgent:
+              metadata:
+                name: 'hga-{{ .metadata.labels.environment }}-hub'
+              spec:
+                name: 'hga-{{ .metadata.labels.environment }}-hub'
+                tokenSecretRef: 'hga-{{ .metadata.labels.environment }}-hub-token'
+            harness:
+              gitopsServerHost: '{{ .metadata.annotations.gitops_server_host }}'
+              configMap:
+                http:
+                  agentHttpTarget: '{{ .metadata.annotations.agent_http_target }}'
+              identity:
+                accountIdentifier: '{{ .metadata.annotations.harness_account_id }}'
+                agentIdentifier: 'hga_{{ .metadata.labels.environment }}_hub'
+            agent:
+              harnessName: 'hga-{{ .metadata.labels.environment }}-hub'
+              existingSecrets:
+                agentToken: 'hga-{{ .metadata.labels.environment }}-hub-token'
+
+  # One manual configuration Application per agent folder on the hub.
+  # Its chart owns business-unit projects and mappings independently of agent upgrades.
+  gitops-agents-config:
+    name: '{{ .name }}-{{ .path.basename }}-config'
+    manualSync: true
+    selector:
+      matchLabels:
+        fleet_member: hub-cluster
+      matchExpressions:
+        - {key: addons, operator: NotIn, values: [self]}
+    gitFiles: 'addons/control-plane/{{ .name }}/gitops-agents-config/*/values.yaml'
+    destination:
+      namespace: '{{ .agentRef.namespace }}'
+    syncOptions: [ServerSideApply=true, FailOnSharedResource=true, Prune=false]
+    sources:
+      - ref: values
+      - path: charts/gitops-agents-config
+        helm:
+          releaseName: '{{ .path.basename }}-config'
+          valueFiles:
+            - '$values/{{ .path.path }}/{{ .path.filename }}'
+          parameters:
+            - name: repoURL
+              value: '{{ .metadata.annotations.repo_url }}'
+              forceString: true

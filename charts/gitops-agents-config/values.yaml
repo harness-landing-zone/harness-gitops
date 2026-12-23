@@ -1,0 +1,10 @@
+# The hub ApplicationSet supplies its trusted Git repository URL.
+repoURL: ""
+
+# The mapping and its agent must be in the same Kubernetes namespace.
+agentRef:
+  name: ""
+  namespace: ""
+
+# One entry per business unit. Each destination lists the approved namespaces on a spoke.
+projectMappings: []

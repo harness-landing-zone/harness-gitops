@@ -1,0 +1,6 @@
+# Defines the Fleet Secret Helm chart and its version.
+apiVersion: v2
+name: fleet-secret
+description: Manages Argo CD cluster and repository registration and tenant API key delivery.
+type: application
+version: 0.3.0

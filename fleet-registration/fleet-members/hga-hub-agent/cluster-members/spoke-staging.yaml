@@ -1,0 +1,14 @@
+# The connection entry is written to hub OpenBao by cluster provisioning.
+remoteKey: clusters/spoke-staging
+tenant: bu1
+environment: staging
+annotations:
+  harness_api_key_path: orgs/bu1/harness
+labels:
+  enable_agents: "true"
+  enable_external_secrets: "true"
+  enable_workload_access: "true"
+  enable_workload_destination: "true"
+  enable_devex_bootstrap: "true"
+  # The spoke bootstrap owns ESO for this cluster.
+  addons: self

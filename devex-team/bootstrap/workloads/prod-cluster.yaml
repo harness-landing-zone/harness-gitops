@@ -1,0 +1,13 @@
+# Example only. Both teams start with no deployed applications.
+applicationSets:
+  # Team A's production workloads go here. The Staging sample is deliberately excluded.
+  team-a-prod:
+    project: team-a
+    manualSync: true
+    workloads: []
+
+  # Team B manages a separate list under its own project. An empty list creates no Applications.
+  team-b-prod:
+    project: team-b
+    manualSync: true
+    workloads: []

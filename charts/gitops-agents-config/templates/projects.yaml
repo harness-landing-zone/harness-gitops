@@ -1,0 +1,97 @@
+{{- /* Bind each business unit to this agent without installing or upgrading its runtime. */ -}}
+{{- $agent := required "agentRef.name is required" .Values.agentRef.name -}}
+{{- include "agent-config.checkName" $agent -}}
+{{- if ne .Release.Namespace .Values.agentRef.namespace -}}
+  {{- fail "the release namespace must match agentRef.namespace" -}}
+{{- end -}}
+{{- $repo := required "repoURL is required" .Values.repoURL -}}
+{{- if not (regexMatch "^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_./-]+$" $repo) -}}
+  {{- fail "repoURL must be an HTTPS Git URL without credentials or wildcards" -}}
+{{- end -}}
+{{- if not (and (kindIs "slice" .Values.projectMappings) .Values.projectMappings) -}}
+  {{- fail "projectMappings must list at least one project" -}}
+{{- end -}}
+{{- $projects := dict -}}
+{{- range $mapping := .Values.projectMappings }}
+{{- $name := required "each mapping needs an appProject" $mapping.appProject }}
+{{- include "agent-config.checkName" $name }}
+{{- if or (has $name (list "default" "platform-admin" "hub-admin")) (hasKey $projects $name) }}
+  {{- fail (printf "reserved or duplicate appProject %q" $name) }}
+{{- end }}
+{{- $_ := set $projects $name true }}
+{{- $org := required (printf "%s needs an orgId" $name) $mapping.orgId }}
+{{- $project := required (printf "%s needs a projectId" $name) $mapping.projectId }}
+{{- range $id := list $org $project }}
+{{- if not (regexMatch "^[a-zA-Z_][a-zA-Z0-9_]*$" $id) }}{{ fail "invalid Harness identifier" }}{{ end }}
+{{- end }}
+{{- if not (and (kindIs "slice" $mapping.destinations) $mapping.destinations) }}
+  {{- fail (printf "%s needs destinations" $name) }}
+{{- end }}
+{{- $seen := dict }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: {{ printf "%s Teams Bootstrap and DevEx Bootstrap" (upper $org) | quote }}
+  sourceRepos:
+    - {{ $repo | quote }}
+  destinations:
+    {{- range $spoke := $mapping.destinations }}
+    {{- include "agent-config.checkName" $spoke.name }}
+    {{- if not (and (kindIs "slice" $spoke.namespaces) $spoke.namespaces) }}
+      {{- fail (printf "%s needs a namespace list" $spoke.name) }}
+    {{- end }}
+    {{- range $ns := $spoke.namespaces }}
+    {{- include "agent-config.checkName" $ns }}
+    {{- $key := printf "%s/%s" $spoke.name $ns }}
+    {{- if hasKey $seen $key }}{{ fail (printf "duplicate destination %s in %s" $key $name) }}{{ end }}
+    {{- $_ := set $seen $key true }}
+    - name: {{ $spoke.name | quote }}
+      namespace: {{ $ns | quote }}
+    {{- end }}
+    {{- end }}
+  # Teams Bootstrap creates namespaces. All other resources are namespaced.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: Secret
+    - group: rbac.authorization.k8s.io
+      kind: Role
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
+    - group: apps
+      kind: Deployment
+    - group: external-secrets.io
+      kind: SecretStore
+    - group: external-secrets.io
+      kind: ExternalSecret
+    - group: argoproj.io
+      kind: AppProject
+    - group: argoproj.io
+      kind: ApplicationSet
+    - group: gitops.harness.io
+      kind: HarnessGitopsProjectMapping
+---
+# Register this project with Harness after Argo CD has created it.
+apiVersion: gitops.harness.io/v1alpha1
+kind: HarnessGitopsProjectMapping
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  agentRef:
+    name: {{ $agent | quote }}
+  appProject: {{ $name | quote }}
+  orgId: {{ $org | quote }}
+  projectId: {{ $project | quote }}
+  autoCreateServiceEnv: false
+{{- end }}

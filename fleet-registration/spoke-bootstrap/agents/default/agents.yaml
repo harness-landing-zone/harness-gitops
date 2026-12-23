@@ -1,0 +1,38 @@
+# Shared values for the upstream Org GitOps agent runtime.
+harnessAgent:
+  enabled: false
+projectMappings: []
+appProject:
+  enabled: false
+upgrader:
+  enabled: false
+harness:
+  createClusterRoles: false
+  identity:
+    projectIdentifier: ""
+  configMap:
+    logLevel: info
+    reconcile:
+      appsetReconcile: true
+agent:
+  # Onboarding creates the registration before the runtime starts.
+  deploymentAnnotations:
+    argocd.argoproj.io/sync-wave: "2"
+argo-cd:
+  enabled: true
+  createClusterRoles: false
+  createAggregateRoles: false
+  crds:
+    install: false
+    keep: true
+    annotations:
+      argocd.argoproj.io/sync-wave: "-2"
+      argocd.argoproj.io/sync-options: Delete=false,Prune=false
+  configs:
+    clusterCredentials: null
+    cm:
+      cluster.inClusterEnabled: "false"
+      application.instanceLabelKey: argocd.argoproj.io/instance
+      resource.respectRBAC: "normal"
+  applicationSet:
+    allowAnyNamespace: false

@@ -16,7 +16,7 @@ variable "org_name" {
 }
 
 variable "project_id" {
-  description = "Identifier of the platform's admin project; the hub's AppProject default maps to it."
+  description = "Identifier of the platform admin project mapped to the hub's platform-admin AppProject."
   type        = string
   default     = "gitops_admin"
 }
@@ -28,7 +28,7 @@ variable "project_name" {
 }
 
 variable "business_units" {
-  description = "One Harness organization per tenant, keyed by its identifier, with one project per team (identifier = display name). The identifiers must match the repository: tenants/<tenant>/, tenant in fleet-members/*.yaml, bu in workshop/2-clusters/cluster-values/*.yaml and projectId in the team files."
+  description = "Harness organizations keyed by tenant, with team projects keyed by project ID. Match tenant in fleet-registration/fleet-members/hga-hub-agent/cluster-members/, bu in workshop/2-clusters/cluster-values/ and harnessProjectId in devex-team/bootstrap/teams-bootstrap/."
   type = map(object({
     name     = string
     projects = map(string)
@@ -58,7 +58,7 @@ variable "environment_id" {
 }
 
 variable "github_org" {
-  description = "GitHub organization or user that owns the harness-gitops repository the hub follows."
+  description = "GitHub owner used only for the Stage 1 repo_url output. Stage 2 reads repo_url from cluster-values/hub.yaml."
   type        = string
   default     = "harness-landing-zone"
 }

@@ -1,0 +1,28 @@
+# Each entry selects a namespace allowed by Team B's AppProject.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: team-b-staging
+  namespace: workload-agent
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  generators:
+    - list:
+        # Team B is onboarded and has no sample workload.
+        elements: []
+  template:
+    metadata:
+      name: 'team-b-staging-{{ .name }}'
+    spec:
+      project: team-b
+      source:
+        repoURL: https://github.com/harness-landing-zone/harness-gitops.git
+        targetRevision: feat/ra-architecture
+        path: '{{ .path }}'
+      destination:
+        server: https://kubernetes.default.svc.cluster.local
+        namespace: '{{ .namespace }}'

@@ -1,0 +1,304 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  {{- with (.Values.agent.deploymentAnnotations) }}
+  annotations:
+    {{- range $key, $value := . }}
+    {{ $key }}: {{ $value | quote }}
+    {{- end }}
+  {{- end }}
+  name: {{ .Values.agent.name }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "harness.agentLabels" (dict "context" . "component" .Values.agent.name "name" .Values.agent.name) | nindent 4 }}
+spec:
+  {{- if not .Values.agent.autoscaling.enabled }}
+  replicas: {{ .Values.agent.replicas }}
+  {{- end }}
+  revisionHistoryLimit: {{ .Values.global.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "harness.agentSelectorLabels" (dict "context" . "name" .Values.agent.name) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- with .Values.agent.podAnnotations }}
+        {{- range $key, $value := . }}
+        {{ $key }}: {{ $value | quote }}
+        {{- end }}
+        {{- end }}
+        checksum/secrets: {{ include (print $.Template.BasePath "/gitops-agent/secret.yaml") . | sha256sum }}
+      labels:
+        {{- include "harness.agentLabels" (dict "context" . "component" .Values.agent.name "name" .Values.agent.name) | nindent 8 }}
+        {{- with .Values.agent.podLabels }}
+          {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.agent.imagePullSecrets | default .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.hostAliases }}
+      hostAliases:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.securityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.agent.priorityClassName | default .Values.global.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- if .Values.agent.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ .Values.agent.terminationGracePeriodSeconds }}
+      {{- end }}
+      serviceAccountName: {{ .Values.agent.serviceAccount.name }}
+      containers:
+      - command:
+          - /app/agent
+          {{- with .Values.agent.logFormat }}
+          - --logformat
+          - {{ . | quote }}
+          {{- end }}
+          {{- with .Values.agent.logLevel }}
+          - --loglevel
+          - {{ . | quote }}
+          {{- end }}
+          {{- with .Values.agent.extraArgs }}
+            {{- toYaml . | nindent 10 }}
+          {{- end }}
+          {{- if .Values.externalRedis.tls.enabled }}
+          - --redis-use-tls
+          {{- if .Values.externalRedis.tls.insecureSkipVerify }}
+          - --redis-insecure-skip-tls-verify
+          {{- else if .Values.externalRedis.tls.existingSecret }}
+          - --redis-ca-certificate
+          - {{ .Values.externalRedis.tls.mountPath }}/ca.crt
+          {{- end }}
+          {{- if and .Values.externalRedis.tls.clientCertEnabled .Values.externalRedis.tls.existingSecret }}
+          - --redis-client-certificate
+          - {{ .Values.externalRedis.tls.mountPath }}/client.crt
+          - --redis-client-key
+          - {{ .Values.externalRedis.tls.mountPath }}/client.key
+          {{- end }}
+          {{- end }}
+        name: {{ .Values.agent.name }}
+        image: {{ .Values.agent.image.repository }}:{{ .Values.agent.image.tag }}
+        imagePullPolicy: {{ .Values.agent.image.imagePullPolicy }}
+        envFrom:
+          - configMapRef:
+              name: {{ .Values.agent.name }}
+          - secretRef:
+              name: {{ if .Values.agent.existingSecrets.agentToken }}{{ .Values.agent.existingSecrets.agentToken }}{{ else }}{{ .Values.agent.name }}{{ end }}
+        env:
+          - name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+          - name: AGENT_POD_SELECTOR
+            value: {{ include "harness.agentPodSelector" . | quote }}
+          - name: AGENT_DEPLOYMENT_NAME
+            value: {{ .Values.agent.name | quote }}
+          - name: REDIS_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: {{ default "argocd-redis" .Values.externalRedis.existingSecret }}
+                key: redis-username
+                optional: true
+          - name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: {{ default "argocd-redis" .Values.externalRedis.existingSecret }}
+                optional: true
+                {{- if .Values.externalRedis.host }}
+                key: redis-password
+                {{- else }}
+                key: auth
+                {{- end }}
+          - name: REDIS_SENTINEL_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: {{ $argo := (index .Values "argo-cd") }}
+                {{- if $argo.enabled -}}
+                {{ default (include "argo-cd.redis.fullname" .) .Values.externalRedis.existingSecret }}
+                {{- else -}}
+                {{ default "redis-sentinel-username" .Values.externalRedis.existingSecret }}
+                {{- end }}
+                key: redis-sentinel-username
+                optional: true
+          - name: REDIS_SENTINEL_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: {{ $argo := (index .Values "argo-cd") }}
+                {{- if $argo.enabled -}}
+                {{ default (include "argo-cd.redis.fullname" .) .Values.externalRedis.existingSecret }}
+                {{- else -}}
+                {{ default "redis-sentinel-password" .Values.externalRedis.existingSecret }}
+                {{- end }}
+                key: redis-sentinel-password
+                optional: true
+          {{- if .Values.agent.metrics.enabled }}      
+          - name: GITOPS_AGENT_METRICS_PORT
+            value: "2112"
+          {{- end }}
+        volumeMounts:
+        {{- with .Values.agent.volumeMounts }}
+          {{- toYaml . | nindent 8 }}
+        {{- end }}
+        - mountPath: /app/config/ssh
+          name: ssh-known-hosts
+        - mountPath: /app/config/tls
+          name: tls-certs
+        - mountPath: /app/config/server/tls
+          name: argocd-repo-server-tls
+        - mountPath: /home/argocd
+          name: plugins-home
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /etc/mtls
+          name: mtls-certs
+        {{- if .Values.harness.secrets.caData.enabled }}
+        - mountPath: /tmp/ca.bundle
+          name: certvol
+          subPath: ca.bundle
+        {{- end }}
+        {{- if and .Values.externalRedis.tls.enabled .Values.externalRedis.tls.existingSecret }}
+        - mountPath: {{ .Values.externalRedis.tls.mountPath }}
+          name: redis-tls-certs
+          readOnly: true
+        {{- end }}
+        - mountPath: /app/logs
+          name: log-volume
+        - mountPath: /app/migration-staging
+          name: migration-staging
+        livenessProbe:
+          httpGet:
+            path: /healthz?full=true
+            port: 8090
+          initialDelaySeconds: {{ .Values.agent.livenessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.agent.livenessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.agent.livenessProbe.timeoutSeconds }}
+          successThreshold: {{ .Values.agent.livenessProbe.successThreshold }}
+          failureThreshold: {{ .Values.agent.livenessProbe.failureThreshold }}
+        ports:
+        - containerPort: 2112
+          name: metrics
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8090
+          initialDelaySeconds: {{ .Values.agent.readinessProbe.initialDelaySeconds }}
+          periodSeconds: {{ .Values.agent.readinessProbe.periodSeconds }}
+          timeoutSeconds: {{ .Values.agent.readinessProbe.timeoutSeconds }}
+          successThreshold: {{ .Values.agent.readinessProbe.successThreshold }}
+          failureThreshold: {{ .Values.agent.readinessProbe.failureThreshold }}
+        resources:
+          {{- toYaml .Values.agent.resources | nindent 10 }}
+        {{- with .Values.agent.containerSecurityContext }}
+        securityContext:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.agent.lifecycle }}
+        lifecycle:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      {{- with .Values.agent.extraContainers }}
+        {{- tpl (toYaml .) $ | nindent 6 }}
+      {{- end }}
+      {{- with .Values.agent.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 6 }}
+      {{- end }}
+      {{- with .Values.agent.nodeSelector | default .Values.global.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.agent.tolerations | default .Values.global.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.agent.topologySpreadConstraints | default .Values.global.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- range $constraint := . }}
+      - {{ toYaml $constraint | nindent 8 | trim }}
+        {{- if not $constraint.labelSelector }}
+        labelSelector:
+          matchLabels:
+            {{- include "harness.selectorLabels" (dict "context" $ "name" $.Values.agent.name) | nindent 12 }}
+        {{- end }}
+        {{- end }}
+      {{- end }}
+      volumes:
+      {{- with .Values.agent.volumes }}
+        {{- toYaml . | nindent 6}}
+      {{- end }}
+      - name: plugins-home
+        emptyDir: {}
+      - name: tmp
+        emptyDir: {}
+      - name: ssh-known-hosts
+        configMap:
+          name: argocd-ssh-known-hosts-cm
+          defaultMode: 420
+      - name: tls-certs
+        configMap:
+          name: argocd-tls-certs-cm
+          defaultMode: 420
+      - name: argocd-repo-server-tls
+        secret:
+          secretName: argocd-repo-server-tls
+          optional: true
+          items:
+          - key: tls.crt
+            path: tls.crt
+          - key: tls.key
+            path: tls.key
+          - key: ca.crt
+            path: ca.crt
+      - name: mtls-certs
+        secret:
+          secretName: {{ if .Values.agent.existingSecrets.mtls }}{{ .Values.agent.existingSecrets.mtls }}{{ else }}{{ .Values.agent.name }}-mtls{{ end }}
+          optional: true
+          items:
+          - key: client.crt
+            path: client.crt
+          - key: client.key
+            path: client.key
+      {{ if .Values.harness.secrets.caData.enabled }}
+      - name: certvol
+        secret:
+          secretName: {{ if .Values.agent.existingSecrets.caBundle }}{{ .Values.agent.existingSecrets.caBundle }}{{ else }}{{ .Values.agent.name }}-ca{{ end }}
+          optional: true
+          items:
+            - key: ca.bundle
+              path: ca.bundle
+      {{- end }}
+      {{- if and .Values.externalRedis.tls.enabled .Values.externalRedis.tls.existingSecret }}
+      - name: redis-tls-certs
+        secret:
+          secretName: {{ .Values.externalRedis.tls.existingSecret }}
+          optional: false
+          items:
+            - key: ca.crt
+              path: ca.crt
+            {{- if .Values.externalRedis.tls.clientCertEnabled }}
+            - key: client.crt
+              path: client.crt
+            - key: client.key
+              path: client.key
+            {{- end }}
+      {{- end }}
+      - name: log-volume
+        emptyDir: { }
+      # Migration package ciphertext is staged here, never in a Kubernetes Secret.
+      - name: migration-staging
+        emptyDir: { }
+      {{- if .Values.agent.hostNetwork }}
+      hostNetwork: {{ .Values.agent.hostNetwork }}
+      {{- end }}
+      {{- with .Values.agent.dnsConfig }}
+      dnsConfig:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      dnsPolicy: {{ .Values.agent.dnsPolicy }}

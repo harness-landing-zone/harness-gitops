@@ -1,0 +1,35 @@
+# Sets the default mode and configuration for Fleet Secret releases.
+mode: remote
+cluster:
+  name: ""
+tenant: ""
+environment: ""
+
+secretStoreKind: ClusterSecretStore
+secretStore: hub-openbao
+# Explicit OpenBao path for server, caData and token, such as clusters/spoke-staging.
+remoteKey: ""
+refreshInterval: 1m
+# Remote registration accepts a comma-separated namespace filter.
+namespaces: ""
+# Workload destinations use the same teams as the teams-bootstrap chart.
+teams: []
+# For an opted-in spoke, the cluster generator also needs the DevEx source
+# and the Platform repository containing the shared ApplicationSet chart.
+devexEnabled: false
+devex:
+  repository: {}
+chartRepoURL: ""
+chartRevision: ""
+clusterResources: ""
+labels: {}
+annotations: {}
+
+orgKey:
+  remoteKey: ""
+  server: ""
+  caConfigMap: ""
+
+# Required for mode: repository. The spoke's registered repository URL.
+repository:
+  url: ""

@@ -1,0 +1,8 @@
+crdInstall: true
+runtimeName: spoke-staging
+namespace: workload-agent
+argo-cd:
+  configs:
+    cm:
+      application.sync.impersonation.enabled: "true"
+      application.sync.impersonation.enforced: "true"

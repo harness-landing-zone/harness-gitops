@@ -1,0 +1,19 @@
+# Reuse the spoke ESO installation's CRDs, webhook, and certificate controller.
+installCRDs: false
+webhook:
+  create: false
+certController:
+  create: false
+scopedRBAC: true
+controllerClass: workload-access-eso
+processClusterExternalSecret: false
+processClusterStore: false
+processClusterGenerator: false
+processClusterPushSecret: false
+processPushSecret: false
+serviceAccount:
+  name: workload-access-eso
+rbac:
+  serviceAccountTokenCreate: false
+  servicebindings:
+    create: false
