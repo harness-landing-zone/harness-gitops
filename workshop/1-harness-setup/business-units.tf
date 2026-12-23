@@ -24,10 +24,9 @@ resource "harness_platform_project" "team" {
 }
 
 # Each tenant's own controller identity: an org-scoped service account that may
-# only manage GitOps agents and their project mappings inside that org. Its
-# token is the key the hub's controller uses for that tenant's hub-managed
-# spokes (apiKeySecretRef harness-api-key-<bu>), so their agents never ride on
-# the account-level key.
+# only manage GitOps agents and their project mappings inside that org.
+# Each spoke's local controller uses the BU1 key from harness-api-key-bu1.
+# The hub controller uses its separate account-level key.
 resource "harness_platform_roles" "bu_controller" {
   for_each   = var.business_units
   identifier = "hga_controller_${each.key}"

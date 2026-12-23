@@ -199,8 +199,9 @@ prepare_spoke() {
   issuer=$(kubectl --context "$spoke_context" get --raw /.well-known/openid-configuration |
     jq -er '.issuer | select(startswith("https://"))')
   enable_auth "$mount" jwt
-  # Use only this spoke's public signing keys. The hub never receives the spoke's
-  # service-account JWTs or its API credentials to validate JWT signatures.
+  # Configure verification with the spoke's public signing keys. ESO presents
+  # its service-account JWT to OpenBao at login. The separate cluster-admin
+  # token in clusters/<spoke> is for hub Argo CD access to the spoke API.
   kubectl --context "$spoke_context" get --raw /openid/v1/jwks |
     ruby -ropenssl -rjson -rbase64 -e '
       keys = JSON.parse(STDIN.read).fetch("keys")

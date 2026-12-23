@@ -4,15 +4,18 @@ Bring up a k3d hub and a Staging spoke. Confirm that the spoke's agent is
 healthy in Kubernetes and connected in Harness before adding optional Prod.
 Both spokes use the Harness organization **Business Unit 1** (identifier `bu1`).
 
-[View the Staging first workflow and architecture](../docs/diagrams/platform.svg)
+[View the cluster and agent registration workflow](../docs/diagrams/platform.svg)
 
 ## Before you start
 
 - Use a disposable Docker environment and a non-production Harness SaaS
   account with GitOps enabled. The hub receives cluster-admin access to each
   workshop spoke. The name Prod is only a workshop label.
-- Install Git, Bash, OpenTofu 1.5 or newer, Docker, k3d, kubectl, Helm,
-  jq and Ruby with OpenSSL. Run commands from the repository root in the same Bash
+- Install Git, Bash, a [currently supported stable OpenTofu release](https://opentofu.org/docs/intro/install/),
+  Docker, k3d, kubectl 1.33 or newer, Helm, jq and Ruby with OpenSSL.
+  The scripts rely on the [1.33 fix for label selectors](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.33.md)
+  in `kubectl wait --for=create`.
+  Run commands from the repository root in the same Bash
   session. Use a local Docker socket. The workshop recommends at least 8 GiB
   of Docker memory.
 - Use a fresh checkout of a **pushed public revision**. Hub Argo CD fetches
@@ -23,14 +26,31 @@ Both spokes use the Harness organization **Business Unit 1** (identifier `bu1`).
   checkout. Argo CD needs the [vendored charts](../docs/architecture.md#chart-versions)
   in the pushed revision. No public Helm index is required. Allow registry
   access for container images.
-- To activate Prod later, use a public branch you control. For a fork,
-  set `repo_url` in that same hub file to
-  `https://github.com/<owner>/harness-gitops.git`. Stage 2 defaults to
-  `harness-landing-zone/harness-gitops`. Protect the selected branch like
-  administrative access to the workshop clusters.
+- To activate Prod later, use a public branch you control. Protect the
+  platform branch like administrative access to the workshop clusters.
 - Keep state, plans, kubeconfigs and credentials out of Git and test reports.
   A fresh install requires unused cluster and agent names. Do not reuse an
   existing deployment's resources for this test.
+
+### Configure a fork
+
+The workshop uses one public repository for two independently selected
+sources. Stage 1's `github_org` only changes an output. Configure both sources
+before running Stage 2.
+
+1. In the [Staging spoke settings](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml),
+   set `devex.repository.url` to `https://github.com/<owner>/harness-gitops.git`
+   and `devex.repository.revision` to the branch or commit containing your
+   reviewed DevEx files. Publish these settings in the fleet revision.
+2. In [hub.yaml](2-clusters/cluster-values/hub.yaml), set `repo_url` to that
+   same fork URL and `revision` to the published fleet revision. The
+   [hub project](../charts/gitops-agents-config/templates/projects.yaml)
+   permits only that repository. Leaving DevEx on the original URL prevents
+   Teams Bootstrap from using its team list.
+
+Pinning the hub alone leaves DevEx on its configured revision. For immutable
+inputs, publish the DevEx content first, reference that commit in the spoke
+settings, then pin the hub to the commit containing those settings.
 
 ## Run in order
 
@@ -39,7 +59,9 @@ Both spokes use the Harness organization **Business Unit 1** (identifier `bu1`).
 2. [Stage 2 · Hub and Staging](2-clusters/README.md) sets up the local
    network, hub and secret store, then adds Staging. Stop at each check
    until it passes.
-3. Optionally enable Prod below and repeat the spoke checks.
+3. After Staging agent verification, you can follow the optional
+   [DevEx rollout](../devex-team/README.md#roll-out-staging) for Hello.
+   To test a second spoke, enable Prod below and repeat the spoke checks.
 4. Record the results, then [tear down](#teardown) only what you created.
 
 ## Optional Prod
@@ -66,11 +88,11 @@ row, with the Git commit, workspace, context and non-secret observations.
 | Check | Expected evidence |
 |---|---|
 | Hub | Account agent healthy in Kubernetes and connected in Harness. Bootstrap and add-ons synced at the intended revisions. `hub-openbao` Ready. |
-| Staging | Hub cluster Secret present, spoke Applications synced, org key ready, `spoke_staging` healthy and connected in BU1. |
+| Staging | Hub cluster Secret present, four infrastructure Applications synced, two manual bootstrap Applications visible, org key ready, `spoke_staging` healthy and connected in BU1. |
 | Isolation | Separate controller and runtime namespaces. No controller API key in `workload-agent`. The runtime cannot create cluster role bindings. |
 | Optional Prod | Without activation, no Prod member Application. After activation, independent cluster Secret and runtime token, both agents healthy. |
 | Recovery | After a planned restart in the disposable lab, [restore OpenBao](2-clusters/README.md#after-an-openbao-restart) and repeat the checks. |
-| Cleanup | Workshop registrations gone from Harness, k3d clusters removed and any reused Stage 1 resources preserved. |
+| Cleanup | Confirm each workshop-owned mapping and agent is gone from Harness, k3d clusters are removed and reused resources are preserved. |
 
 ## Teardown
 
@@ -93,16 +115,66 @@ kubectl --context k3d-hga-hub -n hga-hub-agent scale \
 ```
 
 For each deployed spoke, set `spoke` explicitly. Start with `spoke-prod` if
-enabled, then repeat with `spoke-staging`.
+enabled, then repeat with `spoke-staging`. Keep the spoke controller and
+its BU1 key available. Inspect the agent and its referencing mappings.
+Stop if either query fails.
 
 ```bash
 spoke=spoke-staging
-kubectl --context "k3d-hga-$spoke" -n workload-agent delete \
+context="k3d-hga-$spoke"
+set -o pipefail
+kubectl --context "$context" -n workload-agent get \
+  "harnessgitopsagents.gitops.harness.io/$spoke" -o json |
+  jq '{name: .metadata.name, account: .spec.accountId, scope: .spec.scope,
+       org: .spec.orgId, id: .status.agentIdentifier, ownership: .status.agentOwnership}'
+kubectl --context "$context" -n workload-agent get \
+  harnessgitopsprojectmappings.gitops.harness.io -o json |
+  jq --arg spoke "$spoke" '.items[] | select(.spec.agentRef.name == $spoke) |
+    {name: .metadata.name, spec: .spec, remote: .status.remote,
+     ready: [.status.conditions[]? | select(.type == "Ready") | .status]}'
+```
+
+Verify the agent in the workshop account and BU1 in Harness. Expect
+`spoke_staging` or `spoke_prod` at ORG scope. The default Prod example
+and registration-only Staging have no spoke mappings. For Staging, check
+which bootstrap Applications you actually synced.
+
+| Staging rollout | Mapping name and AppProject | Harness project ID |
+|---|---|---|
+| Teams Bootstrap | `team-a` | `team_a` |
+| Teams Bootstrap | `team-b` | `team_b` |
+| DevEx Bootstrap | `devex-admin` | `bu1gitopsadmin` |
+
+For each Ready mapping, match `status.remote.mappingId`, account, agent, organisation,
+project, AppProject and `autoCreateServiceEnv: false` to the **existing**
+Harness record. Only remove resources belonging to this run with confirmed
+`Managed` ownership or explicit `Adopted` ownership approved for cleanup.
+Stop on a pending operation, an unexpected or missing record, uncertain ownership, or an
+`External` resource. Preserve external resources and resolve discrepancies
+before deleting the agent or destroying the cluster.
+
+Delete each verified Staging mapping individually. This example is for
+`team-a` only. Repeat with the exact name of each remaining verified mapping.
+
+```bash
+mapping=team-a
+[[ "$spoke" == spoke-staging && "$context" == k3d-hga-spoke-staging ]] &&
+  kubectl --context "$context" -n workload-agent delete \
+    "harnessgitopsprojectmappings.gitops.harness.io/$mapping" --wait=true --timeout=5m
+```
+
+After each deletion, confirm the CR is gone and the recorded mapping ID
+is absent in Harness. Recheck both systems for any remaining mappings
+for this agent, including when the initial Kubernetes list was empty.
+Only when both are clear, delete the verified workshop agent.
+
+```bash
+kubectl --context "$context" -n workload-agent delete \
   "harnessgitopsagents.gitops.harness.io/$spoke" --wait=true --timeout=5m
 ```
 
-Confirm the corresponding BU1 registration is gone from Harness before
-destroying that workspace.
+Confirm the agent CR is gone and the BU1 registration and its mappings
+are absent in Harness before destroying that workspace.
 
 ```bash
 tofu -chdir=workshop/2-clusters workspace select "$spoke" &&
@@ -116,17 +188,25 @@ After offboarding the spokes, remove the workshop's hub mappings before
 deleting the account agent. The optional BU1 mapping comes from the
 [account agent configuration](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml).
 Keep the controller running. These commands assume the default `test` environment.
+Apply the same ownership and Harness identity checks to the hub agent
+and its mappings in `hga-hub-agent`. Skip the first command if you verified
+that the optional BU1 mapping was never installed.
 
 ```bash
 kubectl --context k3d-hga-hub -n hga-hub-agent delete \
-  harnessgitopsprojectmappings.gitops.harness.io/bu1-admin --ignore-not-found --wait=true --timeout=5m &&
+  harnessgitopsprojectmappings.gitops.harness.io/bu1-admin --wait=true --timeout=5m &&
 kubectl --context k3d-hga-hub -n hga-hub-agent delete \
-  harnessgitopsprojectmappings.gitops.harness.io/hub-admin --wait=true --timeout=5m &&
-  kubectl --context k3d-hga-hub -n hga-hub-agent delete \
-    harnessgitopsagents.gitops.harness.io/hga-test-hub --wait=true --timeout=5m
+  harnessgitopsprojectmappings.gitops.harness.io/hub-admin --wait=true --timeout=5m
 ```
 
-Confirm the mapping and account agent are gone in Harness before destroying
+Confirm that no mapping remains for the hub agent in Kubernetes or Harness.
+
+```bash
+kubectl --context k3d-hga-hub -n hga-hub-agent delete \
+  harnessgitopsagents.gitops.harness.io/hga-test-hub --wait=true --timeout=5m
+```
+
+Confirm the mappings and account agent are gone in Harness before destroying
 the hub.
 
 ```bash

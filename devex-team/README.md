@@ -23,6 +23,12 @@ no user permissions. Use a viewer-only account to check resource-tree access.
 Project Admin includes edit, sync and delete permissions. Check inherited
 roles at the organisation and account levels as well.
 
+**Shared access in the workshop.** Both hub `bu1-admin` and spoke
+`devex-admin` map to `bu1gitopsadmin`. A project-wide sync grant can reach
+both agents. Keep hub bootstrap syncs and the cluster-admin connection with
+Platform. For separate administration, split the Harness projects and role
+assignments as described in [Platform and DevEx access](../docs/architecture.md#platform-and-devex-access).
+
 ## Add an application
 
 Add an entry to the team's `workloads` list in the [Staging catalogue](bootstrap/workloads/staging-cluster.yaml).
@@ -37,6 +43,8 @@ Team A's [Hello workload](apps/team-a/staging/) uses this entry.
 The [shared chart](../charts/application-sets/) generates one ApplicationSet
 per team. Each generated Application uses the team's AppProject and deploys
 through its namespace's service account. Team B has an empty workload list.
+The legacy [staging directory](staging/) declares the same ApplicationSet
+names. The current bootstrap does not load it. Leave it out of the rollout.
 
 | Team | Argo CD project | Harness project ID | Approved namespaces |
 | --- | --- | --- | --- |
@@ -44,7 +52,7 @@ through its namespace's service account. Team B has an empty workload list.
 | Team B | `team-b` | `team_b` | `team-b-staging`, `team-b-test` |
 
 Preview the team ApplicationSets and Hello workload from the repository root.
-For a fork, use the repository URL and revision in the
+For a fork, replace both `repoURL` and `revision` below with the values in the
 [Staging spoke settings](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml).
 
 ```sh
@@ -62,7 +70,8 @@ kubectl kustomize devex-team/apps/team-a/staging
    pruning off. Confirm the four namespaces, team mappings and workload
    destination are ready.
 2. Platform reviews and manually syncs DevEx Bootstrap with pruning off.
-3. On the Staging agent, an authorised operator syncs `devex-staging-cluster`
+3. On the Staging agent, an authorised operator reviews [workloads-appset.yaml](bootstrap/workloads-appset.yaml)
+   and syncs `devex-staging-cluster` in the `devex-admin` AppProject,
    followed by `workloads-staging-cluster`. Verify both team ApplicationSets.
 4. In BU1's Team A project, sync `team-a-staging-hello` if needed. Verify
    that the Deployment is Ready and the Service has a ready endpoint.

@@ -6,7 +6,7 @@ its own runtime token. The local workshop starts with **Staging**. **Prod**
 is an optional second test cluster. Both use the Harness organization
 **Business Unit 1** (identifier `bu1`).
 
-[Reference Architecture 1](docs/architecture.md) · [Run the workshop](workshop/README.md) · [Open the diagram](docs/diagrams/platform.svg)
+[Reference Architecture 1](docs/architecture.md) · [Run the workshop](workshop/README.md) · [Registration diagram](docs/diagrams/platform.svg)
 
 ![Staging first. Create or reuse Harness identities, bootstrap the hub from public Git, then register Staging. Check both agents before enabling Prod. Each spoke uses a separate cluster connection, a read-only role for the BU1 key in hub OpenBao and its own runtime token.](docs/diagrams/platform.svg)
 
@@ -22,7 +22,8 @@ is an optional second test cluster. Both use the Harness organization
    connects to Harness with its own token.
 
 Platform hands over a healthy, registered agent on each enabled spoke.
-Application delivery is outside this walkthrough.
+The core walkthrough ends at agent verification. The optional [DevEx rollout](devex-team/README.md#roll-out-staging)
+uses manual syncs to set up team access and deploy Hello on Staging.
 
 ## Validation status
 

@@ -9,7 +9,7 @@ runtime that same identity would let a mistake on one cluster affect others.
 controller handles registration and cleanup. The agent connects to Harness
 with its own token and runs with namespace-scoped Kubernetes permissions.
 
-[Architecture diagram](diagrams/platform.svg) · [Run the workshop](../workshop/README.md)
+[Cluster and agent registration diagram](diagrams/platform.svg) · [Run the workshop](../workshop/README.md)
 
 ## From Staging to Prod
 
@@ -49,21 +49,46 @@ namespaces, role-based access control (RBAC) and offboarding.
 | Component | Responsibility and reason for its permissions |
 |---|---|
 | Hub Argo CD | Uses [`platform-admin`](../charts/hub-bootstrap/templates/root-appset.yaml) for fleet infrastructure and a [cluster-admin connection per spoke](../workshop/2-clusters/k3d.sh). |
-| BU1 bootstrap | The hub reconciles Teams Bootstrap and DevEx Bootstrap under [`bu1-admin`](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml). The mapping exposes these Applications in BU1 GitOps Admin. Harness roles determine who can view or sync them. |
-| Spoke `hga-system` | ESO supplies the BU1 key to the Harness GitOps Agent controller. It reconciles the [agent resource](../charts/agent-onboarding/templates/harness.yaml) locally, so the runtime token stays on the spoke. |
-| Spoke `workload-agent` | [Runtime defaults](../fleet-registration/spoke-bootstrap/agents/default/agents.yaml) disable cluster roles and the implicit in-cluster destination. A [local Role](../charts/agent-onboarding/templates/agent-rbac.yaml) lets the agent watch Deployments and StatefulSets in its namespace for health checks. |
+| BU1 bootstrap | The hub reconciles Teams Bootstrap and DevEx Bootstrap under [`bu1-admin`](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml). The mapping targets BU1 GitOps Admin. Verify visibility and sync permissions with the intended Harness roles. |
+| Spoke `hga-system` | ESO supplies the BU1 key to the local agent controller. Its [ClusterRole](../charts/harness-gitops-agent-controller/templates/clusterrole.yaml) and [binding](../charts/harness-gitops-agent-controller/templates/clusterrolebinding.yaml) allow it to read, list, watch, create, patch and update Secrets in every namespace. |
+| Spoke `workload-agent` | [Runtime defaults](../fleet-registration/spoke-bootstrap/agents/default/agents.yaml) disable cluster roles and the implicit in-cluster destination. The [agent Role](../charts/gitops-helm/templates/gitops-agent/role.yaml) permits writes to Secrets and Argo CD objects in this namespace. A [second Role](../charts/agent-onboarding/templates/agent-rbac.yaml) supports health checks. |
 
-[Platform team access](../fleet-registration/spoke-bootstrap/workloads/)
-creates the approved namespaces and a separate deployer in each namespace
-on an opted-in spoke. Platform also registers the public workshop repository
-from the spoke's `repo_url` annotation. The
-[default AppProject](../charts/agent-onboarding/templates/appprojects.yaml)
-allows no sources or destinations. Staging has one explicit workload
-destination with read-only cache access and mandatory impersonation of
-the deployer selected by a reviewed team AppProject. The hub's dedicated
-DevEx Application tracks the control manifests and needs a manual Platform
-sync. The [Staging example](../devex-team/README.md) describes the two syncs
-and the team access checks.
+On Staging, Platform manually syncs [Teams Bootstrap](../fleet-registration/spoke-bootstrap/workloads/)
+first, then DevEx Bootstrap. The spoke's `repo_url` and `repo_revision`
+annotations select the platform charts. The [spoke settings](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
+select the DevEx repository and revision for the team list, workload
+catalogue and manifests. DevEx Bootstrap registers `devex.repository.url`
+with spoke Argo CD. The [default AppProject](../charts/agent-onboarding/templates/appprojects.yaml)
+allows no sources or destinations.
+
+## Platform and DevEx access
+
+Platform owns fleet membership, the spoke settings and charts, and approves
+changes to the [team access list](../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml).
+DevEx maintains the workload catalogue and spoke ApplicationSets. In this
+shared repository, protect the platform paths and require review of access
+changes. The Git URL alone cannot separate those responsibilities.
+
+Staging requires a matching service account for every sync. The workload
+destination can impersonate four team deployers and, after DevEx Bootstrap,
+[`devex-appsets`](../charts/devex-bootstrap/templates/access.yaml) in
+`workload-agent`. That fifth identity can create, update and patch ApplicationSets.
+Anyone who can change [the DevEx ApplicationSet](../devex-team/bootstrap/workloads-appset.yaml)
+and sync `devex-staging-cluster` can select other projects for generated
+Applications. Each project's restrictions still apply. Treat this as
+[administrative access to spoke Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/).
+
+**The workshop shares a Harness project across two trust levels.** Both
+[hub `bu1-admin`](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml)
+and [spoke `devex-admin`](../charts/devex-bootstrap/templates/project.yaml)
+map to `bu1gitopsadmin`. Project-wide permissions can therefore extend to
+the hub bootstrap Applications. The mapping alone grants no permissions.
+Keep hub sync, platform chart changes and cluster-admin credentials with
+Platform. DevEx can administer spoke Argo CD without Kubernetes cluster-admin.
+For independent administration, use separate Harness projects and role
+assignments for hub bootstrap and spoke DevEx. The example does not
+implement that separation. Check inherited access before the
+[Staging rollout](../devex-team/README.md#roll-out-staging).
 
 ## Where credentials belong
 
@@ -76,8 +101,10 @@ The [workshop script](../workshop/2-clusters/k3d-openbao.sh) seeds only
 `tenant_controller_tokens["bu1"]` from [Stage 1](../workshop/1-harness-setup/README.md)
 at `orgs/bu1/harness`, property `api_key`. Each [spoke store](../charts/fleet-secret/templates/org-key.yaml)
 uses TLS and its own JWT role, `spoke-staging-bu1` or `spoke-prod-bu1`.
-OpenBao checks the cluster's signing keys, service account and audience.
-Each role can read the BU1 key but cannot read cluster connections.
+At login, ESO sends its service-account JWT to hub OpenBao. OpenBao verifies
+the signature with the spoke's public keys and checks the issuer, subject
+and audience. Each spoke role can read the BU1 key but cannot read the
+separate cluster-admin connection records under `clusters/`.
 ESO writes `hga-system/harness-api-key-bu1` locally.
 
 Sharing one [BU1 identity](../workshop/1-harness-setup/business-units.tf)
@@ -131,8 +158,17 @@ from the configured public Git revision. Use the same revision in both places.
 upstream versions. Bootstrap needs no public Helm index. The clusters
 still need registry access to pull container images.
 
-The workshop also uses `hub-bootstrap` `0.1.0` for the root ApplicationSet,
-`application-sets` `0.1.1` for the catalogues, `fleet-secret` `0.1.0` for
-cluster registration, org-key delivery and the spoke repository entry.
-`teams-bootstrap` `0.2.0` manages namespace access and
-`agent-onboarding` `0.1.1` manages the spoke agent resources.
+The [GitOps chart values](../charts/gitops-helm/values.yaml) override the
+[Argo CD subchart](../charts/gitops-helm/charts/argo-cd/Chart.yaml) appVersion
+`v3.1.8` with `global.image`. The workshop renders
+`docker.io/harness/argocd:v3.5.3` and `harness/gitops-agent:v0.128.0`.
+
+| Workshop chart | Version | Purpose |
+|---|---|---|
+| `hub-bootstrap` | `0.1.0` | Root ApplicationSet |
+| `application-sets` | `0.2.0` | Hub, spoke and team catalogues |
+| `fleet-secret` | `0.3.0` | Cluster registration, organisation key, repository and workload destination |
+| `agent-onboarding` | `0.1.1` | Spoke agent and locked default project |
+| `gitops-agents-config` | `0.1.0` | Hub business-unit projects and mappings |
+| `teams-bootstrap` | `0.3.0` | Team namespaces, deployers, projects and mappings |
+| `devex-bootstrap` | `0.1.0` | Spoke DevEx access, project, mapping and entry ApplicationSet |

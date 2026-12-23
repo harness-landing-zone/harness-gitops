@@ -62,9 +62,10 @@ key stays on the hub, and Git stores only the reference to the organisation key.
 ## How a workload destination is built
 
 In the [Staging example](../../fleet-registration/spoke-bootstrap/workloads/README.md),
-the spoke bootstrap supplies the mode, cluster name and environment. The
-[team access file](../../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
-supplies the same team list used by the team chart. Together they give Helm these values.
+Teams Bootstrap supplies the mode, cluster name and environment. It loads the
+[team list](../../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml)
+for both this release and the team chart. The [spoke settings](../../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
+select the DevEx source. This excerpt shows the team inputs.
 
 ```yaml
 mode: workload-destination
@@ -95,11 +96,15 @@ teams:
 3. **Register the cluster.** The `SecretStore` tells ESO how to read that
    Secret using a dedicated reader. The `ExternalSecret` tells ESO how to
    build the Argo CD cluster Secret. It points to the Kubernetes API of the
-   cluster where Argo CD runs and limits the destination to the listed namespaces.
+   cluster where Argo CD runs. With `devexEnabled: true`, the connection
+   includes `workload-agent` alongside the four team namespaces.
 4. **Grant team access.** The `range` loop creates a `Role` and `RoleBinding`
-   in each namespace. They let Argo CD read workload status and impersonate
+   in each team namespace. They let Argo CD read workload status and impersonate
    that team’s deployer. The [teams-bootstrap chart](../teams-bootstrap/)
    creates the namespaces and deployer accounts.
+5. **Grant DevEx access separately.** The [DevEx Bootstrap bindings](../devex-bootstrap/templates/access.yaml)
+   let the destination read ApplicationSets in `workload-agent` and impersonate
+   `devex-appsets` to create, update and patch them.
 
 The workshop token has no scheduled expiry. The platform team owns rotation
 and revocation. ESO checks the source every minute by default

@@ -1,5 +1,5 @@
-# PE-managed onboarding for one lower-privilege Org GitOps Agent, with team
-# policy from tenants/<tenant>/agents/<runtimeName>/teams/*/values.yaml.
+# Platform onboards one organisation agent. The workshop supplies team policy
+# separately through charts/teams-bootstrap and devex-team/bootstrap/teams-bootstrap/.
 
 # Harness organization identifier (lowercase letters and digits only), read
 # from the registered spoke's tenant label.
@@ -54,5 +54,5 @@ allowedNamespaceResources:
   - group: "policy"
     kind: PodDisruptionBudget
 
-# One entry per team, merged from this agent's teams/*/values.yaml files.
+# Optional inline teams. The workshop leaves this empty.
 teams: {}

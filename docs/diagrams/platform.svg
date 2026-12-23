@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="878" viewBox="0 0 1120 878" role="img" aria-labelledby="title desc">
-  <title id="title">Harness GitOps for Platform Engineering — Staging first</title>
+  <title id="title">Harness GitOps cluster and agent registration — Staging first</title>
   <desc id="desc">Reuse or create Stage 1 identities. Hub Argo CD reads public Git and bootstraps Staging over its own Kubernetes connection. OpenBao runs only on the hub. Each spoke's External Secrets Operator uses a separate JWT role over TLS to read the BU1 key for its controller. Each controller registers an agent and supplies a distinct runtime token. Verify the hub and Staging in Kubernetes and Harness before opting into Prod, then check both spokes.</desc>
   <style>
     .panel { fill: #fff; stroke: #bdccda; stroke-width: 1.5 }
@@ -90,8 +90,8 @@
   <text x="552" y="222" font-weight="bold" text-anchor="middle" fill="#184e9e">Staging API</text>
   <text x="552" y="404" font-weight="bold" text-anchor="middle" fill="#184e9e">Installs via</text>
   <text x="552" y="426" font-weight="bold" text-anchor="middle" fill="#184e9e">Prod API</text>
-  <path d="M643 310H472 M643 516H472" class="read"/>
-  <path d="M476 303l-13 7 13 7Z M476 509l-13 7 13 7Z" fill="#006859"/>
+  <path d="M643 310H463Q453 310 453 320V477Q453 486 449 486 M643 516H450" class="read"/>
+  <path d="M455 480l-12 6 12 6Z M455 510l-12 6 12 6Z" fill="#006859"/>
   <text x="552" y="276" font-weight="bold" text-anchor="middle" fill="#006859">ESO reads key</text>
   <text x="552" y="298" text-anchor="middle" fill="#006859">Staging JWT role</text>
   <text x="552" y="482" font-weight="bold" text-anchor="middle" fill="#006859">ESO reads key</text>

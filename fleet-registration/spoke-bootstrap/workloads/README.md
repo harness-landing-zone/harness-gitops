@@ -1,8 +1,10 @@
 # Team onboarding
 
-DevEx adds one entry to the [spoke values file](spoke-staging/values.yaml)
+DevEx adds one entry to the [Staging team list](../../../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml)
 and opens a pull request. Platform Engineering verifies that the Harness
-project belongs to the spoke's organisation and reviews the rendered access.
+project belongs to the spoke's organisation, checks the namespaces against
+the [hub project destinations](../../../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml)
+and reviews the rendered access.
 
 ```yaml
 teams:
@@ -23,14 +25,22 @@ deployer. For example, Team A can deploy a Service to `team-a-test` only
 through `team-a-test-deployer`. The AppProject permits Deployments and Services.
 The spoke controller maps the AppProject to `team_a` in Harness.
 
-The spoke bootstrap loads `team-access` from the [spoke catalogue](../values.yaml)
-at the configured fleet Git revision. The ApplicationSet requires a registered spoke with tenant and
-environment labels, `enable_agents: "true"`, `enable_workload_access: "true"`,
-and a matching `<spoke>/values.yaml` containing the approved teams.
-Staging is opted in. Prod has a member example and no team list.
-The workshop uses the spoke name as the agent resource name.
+## Two manual hub Applications
 
-`<spoke>-team-access` uses `teams-bootstrap` to create the listed
+Both [catalogue entries](../values.yaml) require a registered spoke with
+`tenant` and `environment` labels and a matching [spoke values file](spoke-staging/values.yaml)
+at the fleet revision. The file selects a DevEx repository, revision, path
+and cluster key. Teams Bootstrap reads `teams-bootstrap/<clusterKey>.yaml`
+under that path. The workshop uses the spoke name as the agent resource name.
+
+Set `enable_agents`, `enable_external_secrets`, `enable_workload_access` and
+`enable_workload_destination` to `"true"` for Teams Bootstrap. DevEx Bootstrap
+also requires `enable_devex_bootstrap: "true"`. Staging enables all five.
+The optional Prod member lacks the destination and DevEx flags and has no
+matching spoke values file, so its example team list stays unused.
+
+**Sync `<spoke>-teams-bootstrap` first.** It creates the workload destination
+and uses `teams-bootstrap` to create the listed
 namespaces, enforce restricted Pod Security, and bind a separate
 ServiceAccount, Role and RoleBinding named `<namespace>-deployer` in each
 namespace, such as `team-a-staging-deployer`. Each account can
@@ -38,27 +48,29 @@ write approved workload kinds only in its own namespace. The namespaced
 roles grant no Secret access, impersonation, RBAC writes or cluster
 resources.
 
-`<spoke>-repository` registers the public workshop Git URL with spoke
-Argo CD as `workload-agent/devex-repository`. It inherits the URL from the
-registered spoke, including a public workshop fork. The Secret holds only
-the Git type and URL. The default AppProject continues to deny sources and
-destinations.
+**Verify the team mappings and destination, then sync `<spoke>-devex-bootstrap`.**
+It registers `devex.repository.url` with spoke Argo CD in the
+`workload-agent/devex-repository` Secret and installs the DevEx project,
+mapping, access rules and entry ApplicationSet. The Secret holds only the
+Git type and URL. The default AppProject continues to deny sources and destinations.
 
 ## Staging workload destination
 
-`enable_workload_destination: "true"` adds `spoke-staging-workload-destination`
-using the same team list as Team Access. The spoke gets one explicit
+Teams Bootstrap uses the same team list for the deployers and the destination.
+The spoke gets one explicit
 `workload-agent/workload-destination` Argo CD cluster Secret for
-`https://kubernetes.default.svc.cluster.local`, with TLS verification and
-cluster-scoped resources disabled. The implicit destination stays disabled.
+`https://kubernetes.default.svc.cluster.local`. Argo CD verifies TLS and
+disables cluster-scoped resources. The implicit destination stays disabled.
 
 The destination account can read the sample's workload and health resources in
 the listed namespaces. It has no direct workload writes, Secret access or RBAC
 writes. Each namespace grants impersonation of its own deployer by name. Staging
-requires a matching AppProject deployer for every sync. The destination account
-is trusted to impersonate all four deployers, so Platform must review and protect
-the exact project, destination and deployer bindings before syncing control
-manifests. Keep both Secrets and the ESO configuration under Platform control.
+requires a matching AppProject service account for every sync. With DevEx
+enabled, the connection also includes `workload-agent`. The [DevEx bindings](../../../charts/devex-bootstrap/templates/access.yaml)
+let the destination read ApplicationSets and impersonate `devex-appsets`
+there, in addition to the four team deployers. That identity can create,
+update and patch ApplicationSets. Platform reviews the project and deployer
+bindings and controls both Secrets and the ESO configuration.
 
 For this POC, Kubernetes populates the long-lived service account Secret
 `workload-destination-token` in `workload-agent`. The token has no scheduled
@@ -71,7 +83,8 @@ token and CA through a dedicated reader. The `workload-destination`
 ExternalSecret checks the source every minute and updates the Argo CD
 cluster Secret when Platform replaces the source. ESO does not rotate the token.
 
-Removing an opt-in or team values file stops new Team Access generation.
+Removing a required label or the spoke values file stops new Application
+generation. Removing only the DevEx team list can cause a render error.
 The fleet's create-update policy preserves existing Applications. To revoke
 workload access, remove the affected RoleBindings after stopping reconciliation.
 To remove the destination, stop reconciliation, delete its ExternalSecret and

@@ -98,9 +98,9 @@ create_cluster() {
 
 # What `argocd cluster add` does on the spoke side, for spoke $1: a
 # cluster-admin ServiceAccount argocd-manager and a long-lived token. The
-# connection goes into OpenBao at clusters/<spoke>; the hub's admin
-# registration (clusters/hga-hub-agent/<spoke>.yaml) turns it into a cluster
-# Secret. Only the PE agent may read it (ClusterSecretStore hub-openbao).
+# connection goes into OpenBao at clusters/<spoke>. Fleet Members reads
+# fleet-registration/fleet-members/hga-hub-agent/cluster-members/<spoke>.yaml
+# and hub ESO creates the Argo CD cluster Secret through hub-openbao.
 register_spoke() {
   local name=$1 spoke=k3d-hga-$1 ready=false
   spoke_name "$name"
