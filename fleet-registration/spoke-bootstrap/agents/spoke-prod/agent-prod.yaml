@@ -1,3 +1,0 @@
-crdInstall: true
-runtimeName: spoke-prod
-namespace: workload-agent

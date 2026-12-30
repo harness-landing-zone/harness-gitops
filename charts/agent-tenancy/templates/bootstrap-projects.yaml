@@ -1,0 +1,56 @@
+{{- include "agent-tenancy.validate" . }}
+{{- range $bp := .Values.bootstrapProjects }}
+---
+# Narrow Platform AppProject for reconciling approved devex-team/bootstrap/ folders
+# into a tenant agent namespace. Permits ONLY argoproj.io/ApplicationSet objects.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $bp.name | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "agent-tenancy.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: {{ default (printf "DevEx ApplicationSet bootstrap (%s)" $bp.name) $bp.description | quote }}
+  sourceRepos:
+    {{- toYaml $bp.sourceRepos | nindent 4 }}
+  destinations:
+    {{- range $d := $bp.destinations }}
+    {{- if $d.server }}
+    - server: {{ $d.server | quote }}
+      namespace: {{ $d.namespace | quote }}
+    {{- else }}
+    - name: {{ $d.name | quote }}
+      namespace: {{ $d.namespace | quote }}
+    {{- end }}
+    {{- end }}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: ApplicationSet
+{{- if $bp.harnessProjectId }}
+---
+apiVersion: gitops.harness.io/v1alpha1
+kind: HarnessGitopsProjectMapping
+metadata:
+  name: {{ $bp.name | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "agent-tenancy.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  agentRef:
+    name: {{ $.Values.agent.name | quote }}
+  appProject: {{ $bp.name | quote }}
+  {{- with $bp.orgId }}
+  orgId: {{ . | quote }}
+  {{- end }}
+  projectId: {{ $bp.harnessProjectId | quote }}
+  autoCreateServiceEnv: false
+{{- end }}
+{{- end }}

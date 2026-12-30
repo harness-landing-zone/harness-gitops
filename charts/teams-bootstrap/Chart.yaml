@@ -1,5 +1,0 @@
-apiVersion: v2
-name: teams-bootstrap
-description: Creates team namespaces, deployers, Argo CD projects and Harness project mappings.
-type: application
-version: 0.3.0

@@ -1,0 +1,96 @@
+# The controller shares one API key per approved tenant on a host.
+# Keep the existing ApplicationSet, Application and Secret identities.
+harness-key:
+  enabled: false
+  setNames: {spoke: org-key, hub-cluster: hub-org-keys}
+  selector:
+    matchLabels: {enable_agents: "true", enable_external_secrets: "true"}
+  destination: {namespace: hga-system}
+  syncOptions: [SkipDryRunOnMissingResource=true, ServerSideApply=true]
+  path: charts/eso-secrets
+  helm:
+    valuesObject:
+      mode: harness-key
+  byFleet:
+    spoke:
+      name: '{{ .name }}-org-key'
+      selector:
+        matchExpressions:
+          - {key: agent_placement, operator: NotIn, values: [hub]}
+          - {key: tenant, operator: Exists}
+      labels: {tenant: '{{ .metadata.labels.tenant }}'}
+      helm:
+        releaseName: harness-org-key
+        valuesObject:
+          tenant: '{{ .metadata.labels.tenant }}'
+          harnessKey:
+            remoteKey: '{{ .metadata.annotations.harness_api_key_path }}'
+    hub-cluster:
+      tenants: []
+      name: '{{ .name }}-org-key-{{ replace "_" "-" .tenant }}'
+      labels: {tenant: '{{ .tenant }}'}
+      helm:
+        releaseName: 'harness-org-key-{{ replace "_" "-" .tenant }}'
+        valuesObject:
+          tenant: '{{ .tenant }}'
+          harnessKey:
+            remoteKey: 'orgs/{{ .tenant }}/harness'
+
+# Agent records describe identity and placement. Only the reviewed defaults configure Helm.
+tenant-agent:
+  enabled: false
+  setNames: {spoke: spoke-agents, hub-cluster: hub-agents}
+  name: '{{ .name }}-{{ trimSuffix ".yaml" .path.filename }}'
+  labels:
+    tenant: '{{ .tenant }}'
+    agent: '{{ .runtimeName }}'
+    placement: '{{ if eq .metadata.labels.fleet_member "spoke" }}spoke{{ else }}hub{{ end }}'
+  selector:
+    matchLabels: {enable_agents: "true"}
+    matchExpressions:
+      - {key: agent_placement, operator: NotIn, values: [hub]}
+  gitFiles: 'fleet/agents/{{ .name }}/*.yaml'
+  destination: {namespace: '{{ .namespace }}'}
+  syncOptions: [CreateNamespace=true, ServerSideApply=true]
+  byFleet:
+    hub-cluster:
+      name: '{{ .name }}-{{ .runtimeName }}'
+      manualSync: true
+      syncOptions: [CreateNamespace=true, ServerSideApply=true, FailOnSharedResource=true]
+  sources:
+    - ref: values
+    - path: charts/gitops-helm
+      helm:
+        releaseName: '{{ .runtimeName }}'
+        valueFiles:
+          - '$values/fleet/agents/default.yaml'
+        parameters:
+          - name: argo-cd.crds.install
+            value: '{{ if and (eq .metadata.labels.fleet_member "hub-cluster") .crdInstall }}{{ fail "hub CRDs belong to Platform" }}{{ end }}{{ .crdInstall }}'
+        valuesObject:
+          argo-cd:
+            configs:
+              cm:
+                application.instanceLabelKey: '{{ .runtimeName }}.argocd.argoproj.io/instance'
+          harness:
+            gitopsServerHost: '{{ default "https://app.harness.io/prod1/gitops" (index .metadata.annotations "gitops_server_host") }}'
+            configMap:
+              http:
+                agentHttpTarget: '{{ default "https://app.harness.io/gitops" (index .metadata.annotations "agent_http_target") }}'
+            identity:
+              accountIdentifier: '{{ .metadata.annotations.harness_account_id }}'
+              orgIdentifier: '{{ .tenant }}'
+              agentIdentifier: '{{ default (replace "-" "_" .runtimeName) (index . "identifier") }}'
+          agent:
+            harnessName: '{{ .runtimeName }}'
+            existingSecrets:
+              agentToken: '{{ .runtimeName }}-token'
+    - path: charts/gitops-agent
+      helm:
+        releaseName: '{{ .runtimeName }}-registration'
+        valuesObject:
+          tenant: '{{ .tenant }}'
+          agent:
+            name: '{{ .runtimeName }}'
+            identifier: '{{ default (replace "-" "_" .runtimeName) (index . "identifier") }}'
+            accountId: '{{ .metadata.annotations.harness_account_id }}'

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: workload-access
+description: Provisions team namespaces, least-privilege deployers, and the scoped workload-destination impersonator on a target workload cluster.
+type: application
+version: 0.1.0

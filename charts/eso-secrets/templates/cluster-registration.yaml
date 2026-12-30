@@ -1,0 +1,78 @@
+{{- include "eso-secrets.validateMode" . }}
+{{- if eq .Values.mode "cluster-registration" }}
+{{- include "eso-secrets.validateCluster" . }}
+{{- include "eso-secrets.validateTenant" . }}
+{{- include "eso-secrets.validateEnvironment" . }}
+{{- if and (hasKey .Values.labels "agent_placement") (not (has .Values.labels.agent_placement (list "hub" "spoke"))) }}
+{{- fail "labels.agent_placement must be hub or spoke" }}
+{{- end }}
+{{- $agent := index .Values.labels "agent_name" }}
+{{- if and (eq (index .Values.labels "agent_placement") "hub") (eq (toString (index .Values.labels "enable_workload_access")) "true") (not $agent) }}
+{{- fail "hub-hosted workload access requires the approved labels.agent_name" }}
+{{- end }}
+{{- if and $agent (or (gt (len $agent) 40) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $agent))) }}
+{{- fail "labels.agent_name must be a DNS-1123 label (max 40 chars)" }}
+{{- end }}
+{{- $name := .Values.cluster.name }}
+{{- $store := required "secretStore is required in cluster-registration mode" .Values.secretStore }}
+{{- $storeKind := default "ClusterSecretStore" .Values.secretStoreKind }}
+{{- $remoteKey := required "remoteKey is required (e.g. clusters/spoke-staging)" .Values.remoteKey }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "eso-secrets.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: {{ default "1m" .Values.refreshInterval }}
+  secretStoreRef:
+    kind: {{ $storeKind | quote }}
+    name: {{ $store | quote }}
+  data:
+    {{- range list "server" "caData" "token" }}
+    - secretKey: {{ . }}
+      remoteRef:
+        key: {{ $remoteKey | quote }}
+        property: {{ . }}
+    {{- end }}
+  target:
+    name: {{ $name | quote }}
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      metadata:
+        labels:
+          argocd.argoproj.io/secret-type: cluster
+          fleet_member: spoke
+          cluster_mode: remote
+          {{- with .Values.tenant }}
+          tenant: {{ . | quote }}
+          {{- end }}
+          {{- with .Values.environment }}
+          environment: {{ . | quote }}
+          {{- end }}
+          {{- range $k, $v := .Values.labels }}
+          {{- if has $k (list "argocd.argoproj.io/secret-type" "fleet_member" "cluster_mode" "tenant" "environment") }}
+          {{- fail (printf "labels: %q is reserved and set by the chart" $k) }}
+          {{- end }}
+          {{ $k }}: {{ $v | quote }}
+          {{- end }}
+        {{- with .Values.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      data:
+        name: {{ $name | quote }}
+        server: "{{`{{ .server }}`}}"
+        {{- with .Values.namespaces }}
+        namespaces: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.clusterResources }}
+        clusterResources: {{ . | quote }}
+        {{- end }}
+        config: '{"bearerToken":"{{`{{ .token }}`}}","tlsClientConfig":{"caData":"{{`{{ .caData }}`}}"}}'
+{{- end }}

@@ -11,6 +11,10 @@ hubCluster:
   name: hub-cluster
   labels:
     enable_external_secrets: "true"
+    # Opt in to hosting tenant agents alongside the Platform agent.
+    # enable_agents: "true"
+    # enable_workload_access: "true"
+    # enable_devex_bootstrap: "true"
 
 rootAppSet:
   enabled: true

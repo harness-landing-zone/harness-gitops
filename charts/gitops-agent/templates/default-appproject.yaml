@@ -1,0 +1,25 @@
+{{- include "gitops-agent.validate" . }}
+# Locked default AppProject: Argo CD always has one, and it must deny everything.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "gitops-agent.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Deny-all. Use approved team AppProjects instead.
+  sourceRepos: []
+  destinations: []
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - group: gitops.harness.io
+      kind: "*"
+    - group: argoproj.io
+      kind: "*"
+    - group: rbac.authorization.k8s.io
+      kind: "*"

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: eso-secrets
+description: Provider-agnostic External Secrets Operator bindings for cluster registration, Harness API keys, and scoped remote workload destinations.
+type: application
+version: 0.1.0

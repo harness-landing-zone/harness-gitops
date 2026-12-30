@@ -1,0 +1,4 @@
+workload:
+  name: hello
+  namespace: team-a-staging
+  directory: staging

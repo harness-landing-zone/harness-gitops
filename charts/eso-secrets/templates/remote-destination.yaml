@@ -1,0 +1,116 @@
+{{- include "eso-secrets.validateMode" . }}
+{{- if eq .Values.mode "remote-destination" }}
+{{- include "eso-secrets.validateCluster" . }}
+{{- include "eso-secrets.validateTenant" . }}
+{{- include "eso-secrets.validateEnvironment" . }}
+{{- $dns := "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }}
+{{- $cluster := .Values.cluster.name }}
+{{- $tenant := required "tenant is required in remote-destination mode" .Values.tenant }}
+{{- $env := required "environment is required in remote-destination mode" .Values.environment }}
+{{- $rd := .Values.remoteDestination }}
+{{- $agent := required "remoteDestination.agentName is required" $rd.agentName }}
+{{- if or (gt (len $agent) 40) (not (regexMatch $dns $agent)) }}
+{{- fail (printf "remoteDestination.agentName %q must be a DNS-1123 label (max 40 chars)" $agent) }}
+{{- end }}
+{{- $clusterKey := required "remoteDestination.clusterKey is required for explicit workload-to-destination selection" $rd.clusterKey }}
+{{- if or (gt (len $clusterKey) 48) (not (regexMatch $dns $clusterKey)) }}
+{{- fail (printf "remoteDestination.clusterKey %q must be a DNS-1123 label (max 48 chars)" $clusterKey) }}
+{{- end }}
+{{- $remoteKey := required "remoteDestination.remoteKey is required (must be destinations/<cluster>/<agent>)" $rd.remoteKey }}
+{{- $expectedKey := printf "destinations/%s/%s" $cluster $agent }}
+{{- if ne $remoteKey $expectedKey }}
+{{- fail (printf "remoteDestination.remoteKey %q must equal %q" $remoteKey $expectedKey) }}
+{{- end }}
+{{- if or (not (kindIs "slice" $rd.teams)) (not $rd.teams) }}
+{{- fail "remoteDestination.teams must list at least one approved team with namespaces" }}
+{{- end }}
+{{- $namespaces := list }}
+{{- $seenTeams := dict }}
+{{- range $team := $rd.teams }}
+{{- $tname := required "each team requires a name" $team.name }}
+{{- if not (regexMatch $dns $tname) }}
+{{- fail (printf "invalid team name %q" $tname) }}
+{{- end }}
+{{- if hasKey $seenTeams $tname }}{{ fail (printf "duplicate team %q" $tname) }}{{ end }}
+{{- $_ := set $seenTeams $tname true }}
+{{- if or (eq $tname $.Release.Namespace) (hasPrefix (printf "%s-" $tname) $.Release.Namespace) }}
+{{- fail (printf "team %q overlaps agent namespace %q" $tname $.Release.Namespace) }}
+{{- end }}
+{{- range $other := $rd.teams }}
+{{- if and (ne $other.name $tname) (hasPrefix (printf "%s-" $other.name) $tname) }}
+{{- fail (printf "team %q overlaps prefix of team %q" $tname $other.name) }}
+{{- end }}
+{{- end }}
+{{- if or (not (kindIs "slice" $team.namespaces)) (not $team.namespaces) }}
+{{- fail (printf "team %q must list at least one namespace" $tname) }}
+{{- end }}
+{{- range $ns := $team.namespaces }}
+{{- if or (not (kindIs "string" $ns)) (gt (len $ns) 63) (not (regexMatch $dns $ns)) }}
+{{- fail (printf "invalid namespace %q" $ns) }}
+{{- end }}
+{{- if eq $ns $.Release.Namespace }}
+{{- fail (printf "destination namespace %q cannot equal the agent namespace %q" $ns $.Release.Namespace) }}
+{{- end }}
+{{- if not (hasPrefix (printf "%s-" $tname) $ns) }}
+{{- fail (printf "namespace %q must start with %s-" $ns $tname) }}
+{{- end }}
+{{- $namespaces = append $namespaces $ns }}
+{{- end }}
+{{- end }}
+{{- if ne (len $namespaces) (len (uniq $namespaces)) }}
+{{- fail "remoteDestination.teams namespaces must not contain duplicates" }}
+{{- end }}
+{{- $storeKind := default "SecretStore" $rd.secretStoreKind }}
+{{- $storeName := default (printf "dest-%s" $cluster) $rd.secretStore }}
+{{- $secretName := printf "destination-%s" $cluster }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $secretName | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "eso-secrets.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  refreshInterval: {{ default "1m" .Values.refreshInterval }}
+  secretStoreRef:
+    kind: {{ $storeKind | quote }}
+    name: {{ $storeName | quote }}
+  data:
+    {{- range list "server" "caData" "token" }}
+    - secretKey: {{ . }}
+      remoteRef:
+        key: {{ $remoteKey | quote }}
+        property: {{ . }}
+    {{- end }}
+  target:
+    name: {{ $secretName | quote }}
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      metadata:
+        labels:
+          argocd.argoproj.io/secret-type: cluster
+          cluster_key: {{ $clusterKey | quote }}
+          tenant: {{ $tenant | quote }}
+          environment: {{ $env | quote }}
+          {{- range $k, $v := $rd.labels }}
+          {{- if has $k (list "argocd.argoproj.io/secret-type" "cluster_key" "tenant" "environment" "fleet_member") }}
+          {{- fail (printf "remoteDestination.labels: %q is reserved and set by the chart" $k) }}
+          {{- end }}
+          {{ $k }}: {{ $v | quote }}
+          {{- end }}
+        {{- with $rd.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      data:
+        name: {{ $cluster | quote }}
+        server: "{{`{{ .server }}`}}"
+        namespaces: {{ join "," $namespaces | quote }}
+        clusterResources: "false"
+        config: '{"bearerToken":"{{`{{ .token }}`}}","tlsClientConfig":{"caData":"{{`{{ .caData }}`}}"}}'
+{{- end }}

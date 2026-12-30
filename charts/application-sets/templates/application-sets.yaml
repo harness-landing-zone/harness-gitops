@@ -1,105 +1,87 @@
-{{- /*
-Render one ApplicationSet per catalogue entry. The hub selects registered clusters.
-On a spoke, entries with a workloads list use the team template in _workloads.tpl.
-*/ -}}
-{{- $group := required "group is required: the installer sets it from the group file's name" .Values.group }}
-{{- range $name, $set := .Values.applicationSets }}
-{{- if ne $set.enabled false }}
-{{- if hasKey $set "workloads" }}
-{{- include "application-sets.workloads" (dict "set" $set "name" $name "values" $.Values "group" $group) }}
-{{- else }}
-{{- /* Sources: either the entry's own list, or built from the add-on form. */}}
-{{- $sources := list }}
-{{- if or $set.chartName $set.path }}
-{{- if $set.sources }}
-{{- fail (printf "%s: set sources or the add-on form (chartName or path), not both" $name) }}
+{{- $entries := include "application-sets.resolveEntries" . | fromYaml -}}
+{{- $selector := .Values.globalSelectors -}}
+{{- if or (not (kindIs "map" $selector)) (omit $selector "matchLabels" "matchExpressions") }}{{ fail "invalid globalSelectors" }}{{ end -}}
+{{- $role := index (default dict $selector.matchLabels) "fleet_member" -}}
+{{- $member := .Values.memberName -}}
+{{- if and .Values.presets (not (has $role (list "hub-cluster" "spoke"))) }}{{ fail "globalSelectors.matchLabels.fleet_member must be hub-cluster or spoke" }}{{ end -}}
+{{- if and (eq $role "spoke") (not $member) }}{{ fail "spoke selectors require memberName" }}{{ end -}}
+{{- if and (eq $role "hub-cluster") $member }}{{ fail "memberName is reserved for spoke callers" }}{{ end -}}
+{{- range $id := list $member .Values.group -}}
+  {{- if or (not (kindIs "string" $id)) (gt (len $id) 63) (and $id (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $id))) }}{{ fail "memberName and group must be DNS labels" }}{{ end -}}
+{{- end -}}
+{{- $group := coalesce .Values.group $member "addons" -}}
+{{- $prefix := compact (list $member .Values.group) -}}
+{{- $seen := dict -}}
+{{- range $key, $entry := $entries }}
+{{- $alias := default $key (index (default dict $entry.setNames) $role) }}
+{{- $name := join "-" (append $prefix $alias) }}
+{{- if or (hasKey $seen $name) (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $name)) }}{{ fail (printf "duplicate or invalid ApplicationSet name %q" $name) }}{{ end }}
+{{- $_ := set $seen $name true }}
+{{- $labels := merge (dict "group" $group) (default dict $entry.labels) }}
+{{- if $member }}{{ $_ := set $labels "cluster" $member }}{{ end }}
+{{- if and $entry.gitFiles (eq $role "spoke") }}
+{{- $_ := set $labels "tenant" `{{ if ne .metadata.labels.tenant .tenant }}{{ fail "tenant does not match registered spoke" }}{{ end }}{{ .tenant }}` }}
 {{- end }}
-{{- $helm := dict "releaseName" (default $set.chartName $set.releaseName) }}
-{{- if not $helm.releaseName }}
-{{- fail (printf "%s: releaseName is required with path" $name) }}
+{{- $selector := include "application-sets.selector" (dict "entry" $entry "values" $.Values) | fromYaml }}
+{{- $clusters := dict "clusters" (dict "selector" $selector) }}
+{{- $sources := $entry.sources }}
+{{- if $entry.path }}
+  {{- $sources = list (dict "path" $entry.path "helm" $entry.helm) }}
+  {{- if $entry.helm.valueFiles }}{{ $sources = prepend $sources (dict "ref" "values") }}{{ end }}
 {{- end }}
-{{- with $.Values.addonValueFiles }}
-{{- $sources = append $sources (dict "ref" "values") }}
-{{- $folder := default (base (default "" $set.path)) $set.chartName }}
-{{- $files := list }}
-{{- range . }}
-{{- $files = append $files (printf "$values/%s/%s/values.yaml" . $folder) }}
-{{- end }}
-{{- $_ := set $helm "ignoreMissingValueFiles" true }}
-{{- $_ := set $helm "valueFiles" $files }}
-{{- end }}
-{{- with $set.valuesObject }}
-{{- $_ := set $helm "valuesObject" . }}
-{{- end }}
-{{- if $set.chartName }}
-{{- $sources = append $sources (dict
-      "repoURL" (required (printf "%s: chartRepository is required" $name) $set.chartRepository)
-      "chart" $set.chartName
-      "targetRevision" (required (printf "%s: defaultVersion is required" $name) $set.defaultVersion)
-      "helm" $helm) }}
-{{- else }}
-{{- $sources = append $sources (dict "path" $set.path "helm" $helm) }}
-{{- end }}
-{{- $sources = concat $sources (default (list) $set.additionalSources) }}
-{{- else }}
-{{- $sources = required (printf "%s: sources, chartName or path is required" $name) $set.sources }}
-{{- end }}
+{{- $policy := dict }}
+{{- if not $entry.manualSync }}{{ $policy = deepCopy $.Values.syncPolicy }}{{ end }}
+{{- with $entry.syncOptions }}{{ $_ := set $policy "syncOptions" . }}{{ end }}
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: {{ printf "%s%s" $.Values.namePrefix $name }}
+  name: {{ $name }}
   labels:
-    group: {{ $group }}
+    group: {{ $group | quote }}
 spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
   syncPolicy:
     {{- toYaml $.Values.syncPolicyAppSet | nindent 4 }}
-  {{- $clusters := dict "clusters" (dict "selector" (required (printf "%s: selector is required" $name) $set.selector)) }}
   generators:
-    {{- if $set.gitFiles }}
+    {{- if or $entry.gitFiles $entry.tenants }}
     - matrix:
         generators:
           {{- toYaml (list $clusters) | nindent 10 }}
+          {{- if $entry.tenants }}
+          - list:
+              elements:
+                {{- range $entry.tenants }}
+                - tenant: {{ . | quote }}
+                {{- end }}
+          {{- else }}
           - git:
               repoURL: {{ $.Values.repoURL | quote }}
               revision: {{ $.Values.revision | quote }}
               files:
-                - path: {{ $set.gitFiles | quote }}
+                - path: {{ $entry.gitFiles | quote }}
+          {{- end }}
     {{- else }}
     {{- toYaml (list $clusters) | nindent 4 }}
     {{- end }}
   template:
     metadata:
-      name: {{ required (printf "%s: name is required" $name) $set.name | quote }}
+      name: {{ $entry.name | quote }}
       labels:
-        {{- toYaml (merge (dict "group" $group) (deepCopy (default (dict) $set.labels)) $.Values.labels) | nindent 8 }}
+        {{- toYaml $labels | nindent 8 }}
     spec:
-      project: {{ default $.Values.project $set.project }}
+      project: {{ default $.Values.project $entry.project | quote }}
       destination:
-        name: {{ dig "name" "{{ .name }}" $set.destination | quote }}
-        namespace: {{ required (printf "%s: destination.namespace is required" $name) $set.destination.namespace | quote }}
-      {{- $sp := dict }}
-      {{- if not $set.manualSync }}
-      {{- $sp = deepCopy $.Values.syncPolicy }}
-      {{- end }}
-      {{- with $set.syncOptions }}
-      {{- $_ := set $sp "syncOptions" . }}
-      {{- end }}
-      {{- with $sp }}
+        name: {{ default "{{ .name }}" $entry.destination.name | quote }}
+        namespace: {{ $entry.destination.namespace | quote }}
+      {{- with $policy }}
       syncPolicy:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with $set.ignoreDifferences }}
-      ignoreDifferences:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       sources:
         {{- range $sources }}
         -
-          {{- toYaml (merge (deepCopy .) (dict "repoURL" $.Values.repoURL "targetRevision" $.Values.revision)) | nindent 10 }}
+          {{- toYaml (merge . (dict "repoURL" $.Values.repoURL "targetRevision" $.Values.revision)) | nindent 10 }}
         {{- end }}
-{{- end }}
-{{- end }}
 {{- end }}

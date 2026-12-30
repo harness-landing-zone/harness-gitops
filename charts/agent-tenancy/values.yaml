@@ -1,0 +1,67 @@
+agent:
+  # HarnessGitopsAgent CR name in .Release.Namespace (required when creating mappings).
+  name: ""
+
+# Default destination server used when a team destination omits `server`
+# (e.g. https://kubernetes.default.svc.cluster.local on spoke-hosted agents).
+defaultDestinationServer: ""
+
+# Aligned 1:1 with workload-access deployerWorkloadResources (no DaemonSet,
+# NetworkPolicy, Ingress, Secret, ServiceAccount, or RBAC writes by default).
+allowedNamespaceResources:
+  - group: ""
+    kind: ConfigMap
+  - group: ""
+    kind: Service
+  - group: ""
+    kind: PersistentVolumeClaim
+  - group: "apps"
+    kind: Deployment
+  - group: "apps"
+    kind: StatefulSet
+  - group: "batch"
+    kind: Job
+  - group: "batch"
+    kind: CronJob
+  - group: "autoscaling"
+    kind: HorizontalPodAutoscaler
+  - group: "policy"
+    kind: PodDisruptionBudget
+
+# Fleet records key workloads by cluster name. Each record has a server and
+# teams with name and namespaces. This is the only source of grants in fleet mode.
+hostCluster: ""
+workloads: {}
+
+# Standalone installs can use teams[].namespaces with defaultDestinationServer.
+# For remote delivery, declare the server for each destination.
+#   - name: team-a
+#     harnessProjectId: team_a
+#     orgId: ""                  # Optional: required only for account-scoped agents
+#     description: "Team A"
+#     sourceRepos:
+#       - https://github.com/harness-landing-zone/harness-gitops.git
+#     destinations:
+#       - server: https://k3d-hga-spoke-a-server-0:6443
+#         namespaces: [team-a-staging]
+teams: []
+
+# Public HTTPS Git repositories registered in .Release.Namespace:
+#   - name: devex-repository
+#     url: https://github.com/harness-landing-zone/harness-gitops.git
+repositories: []
+
+# Narrow Platform AppProjects installed on the hub agent (hga-hub-agent) to
+# reconcile devex-team/bootstrap/ into a tenant agent namespace. Hardcoded to allow
+# ONLY argoproj.io/ApplicationSet resources and zero cluster resources:
+#   - name: bu1-devex-bootstrap
+#     description: "Sync approved BU1 ApplicationSets into bu1-hub-agent"
+#     sourceRepos:
+#       - https://github.com/harness-landing-zone/harness-gitops.git
+#     destinations:
+#       - name: hub-cluster
+#         namespace: bu1-hub-agent
+#     # Optional: map this hub AppProject to a PE-owned Harness project.
+#     orgId: ""
+#     harnessProjectId: ""
+bootstrapProjects: []

@@ -1,0 +1,8 @@
+# Platform manually approves this ApplicationSet-only destination on the hub.
+bootstrapProjects:
+  - name: bu1-devex-bootstrap
+    sourceRepos:
+      - https://github.com/harness-landing-zone/harness-gitops.git
+    destinations:
+      - name: spoke-staging
+        namespace: workload-agent

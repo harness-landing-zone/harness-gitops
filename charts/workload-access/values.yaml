@@ -1,0 +1,47 @@
+cluster:
+  name: ""
+tenant: ""
+environment: ""
+
+# Approved teams and namespaces on this workload cluster:
+#   - name: team-a
+#     namespaces: [team-a-staging, team-a-test]
+teams: []
+
+# Least-privilege workload resources granted CRUD to each <namespace>-deployer Role,
+# aligned 1:1 with agent-tenancy.allowedNamespaceResources (no DaemonSet, NetworkPolicy,
+# Ingress, Secret, or ServiceAccount writes by default).
+deployerWorkloadResources:
+  "":
+    - configmaps
+    - services
+    - persistentvolumeclaims
+  apps:
+    - deployments
+    - statefulsets
+  batch:
+    - jobs
+    - cronjobs
+  autoscaling:
+    - horizontalpodautoscalers
+  policy:
+    - poddisruptionbudgets
+
+# Name of the scoped destination ServiceAccount and its token Secret in .Release.Namespace.
+destination:
+  name: workload-destination
+
+# Enable ONLY for spoke-hosted agents (agent_placement: spoke) where the agent's
+# Argo CD runs locally in .Release.Namespace. Keep false on thin hub-hosted spokes.
+localClusterSecret:
+  enabled: false
+  # Explicit cluster_key used for workload-to-destination selection (defaults to cluster.name).
+  clusterKey: ""
+  refreshInterval: 1m
+  # Controller class of the dedicated spoke workload ESO instance.
+  esoControllerClass: workload-access-eso
+  esoServiceAccount: workload-access-eso
+  # Optional extra labels/annotations on the generated Argo CD cluster Secret
+  # (e.g., devex_repo_url, devex_revision, devex_path).
+  labels: {}
+  annotations: {}

@@ -1,0 +1,31 @@
+# The host directory and file name identify the agent. Grants are per workload cluster.
+tenant: bu1
+agent: {name: spoke-staging}
+agentNamespace: workload-agent
+devex:
+  repository:
+    url: &repo https://github.com/harness-landing-zone/harness-gitops.git
+    revision: feat/ra-simplify
+    path: devex-team/bootstrap
+
+repositories:
+  - name: devex-repository
+    url: *repo
+
+teams:
+  - name: team-a
+    harnessProjectId: team_a
+    sourceRepos: [*repo]
+  - name: team-b
+    harnessProjectId: team_b
+    sourceRepos: [*repo]
+
+# The team projects, cluster credential and Kubernetes deployers all use these grants.
+workloads:
+  spoke-staging:
+    server: https://kubernetes.default.svc.cluster.local
+    teams:
+      - name: team-a
+        namespaces: [team-a-staging, team-a-test]
+      - name: team-b
+        namespaces: [team-b-staging, team-b-test]

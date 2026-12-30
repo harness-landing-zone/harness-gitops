@@ -1,0 +1,51 @@
+# Only this member's reviewed grants are passed to workload-access.
+workload-access:
+  enabled: false
+  manualSync: true
+  name: '{{ .name }}-workload-access'
+  selector:
+    matchLabels: {fleet_member: spoke, enable_workload_access: "true"}
+    matchExpressions:
+      - {key: environment, operator: Exists}
+  gitFiles: 'fleet/tenancy/{{ if eq (index .metadata.labels "agent_placement") "hub" }}hub-cluster{{ else }}{{ .name }}{{ end }}/{{ default .name (index .metadata.labels "agent_name") }}.yaml'
+  destination:
+    namespace: '{{ if eq (index .metadata.labels "agent_placement") "hub" }}gitops-access{{ else }}{{ .agentNamespace }}{{ end }}'
+  syncOptions: [CreateNamespace=true, ServerSideApply=true, SkipDryRunOnMissingResource=true]
+  path: charts/workload-access
+  helm:
+    releaseName: workload-access
+    values: |
+      {{ if ne (default .name (index .metadata.labels "agent_name")) .agent.name }}{{ fail "unapproved agent" }}{{ end }}
+      {{ if eq (index .metadata.labels "agent_placement") "hub" }}
+      {{ if ne (index .workloads .name).server .server }}{{ fail "workload server differs from registration" }}{{ end }}
+      {{ else if ne (index .workloads .name).server "https://kubernetes.default.svc.cluster.local" }}{{ fail "expected local destination" }}{{ end }}
+      cluster:
+        name: {{ .name | toJson }}
+      tenant: {{ .tenant | toJson }}
+      environment: {{ .metadata.labels.environment | toJson }}
+      teams: {{ (index .workloads .name).teams | toJson }}
+      localClusterSecret:
+        enabled: {{ ne (index .metadata.labels "agent_placement") "hub" }}
+        labels:
+          devex_bootstrap: {{ default "false" (index .metadata.labels "enable_devex_bootstrap") | toJson }}
+        annotations:
+          devex_repo_url: {{ .devex.repository.url | toJson }}
+          devex_revision: {{ .devex.repository.revision | toJson }}
+
+# Scoped second ESO controller for spoke-hosted agents only.
+workload-access-eso:
+  enabled: false
+  manualSync: true
+  name: '{{ .name }}-workload-access-eso'
+  labels: {placement: spoke}
+  selector:
+    matchLabels: {fleet_member: spoke, enable_workload_access: "true", enable_external_secrets: "true"}
+    matchExpressions:
+      - {key: agent_placement, operator: NotIn, values: [hub]}
+  gitFiles: 'fleet/tenancy/{{ .name }}/{{ default .name (index .metadata.labels "agent_name") }}.yaml'
+  destination: {namespace: '{{ .agentNamespace }}'}
+  syncOptions: [CreateNamespace=true, ServerSideApply=true]
+  path: charts/external-secrets
+  helm:
+    releaseName: workload-access-eso
+    valueFiles: ['$values/fleet/external-secrets/workload-access.yaml']

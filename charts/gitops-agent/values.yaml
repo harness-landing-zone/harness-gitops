@@ -1,0 +1,16 @@
+# Harness organization identifier (lowercase letters, digits, underscores).
+tenant: ""
+
+agent:
+  # DNS-1123 name for the HarnessGitopsAgent CR and references from mappings.
+  name: ""
+  # Harness agent identifier (underscores, e.g. bu1_hub_agent or spoke_staging).
+  identifier: ""
+  accountId: ""
+  # Defaults to harness-api-key-<tenant-dns> when scope is ORG and empty.
+  apiKeySecretRef: ""
+  # Defaults to <agent.name>-token when empty.
+  tokenSecretRef: ""
+  scope: ORG
+  operator: ARGO
+  type: MANAGED_ARGO_PROVIDER

@@ -5,6 +5,11 @@
 *.tfstate
 *.tfstate.*
 terraform.tfstate.d/
+# Local workshop plans and crash reports may contain credentials.
+workshop/**/*.bin
+workshop/**/*.tfplan
+workshop/**/crash.log
+workshop/**/crash.*.log
 # Local inputs and keys: never commit them.
 terraform.tfvars
 *.auto.tfvars

@@ -1,0 +1,68 @@
+{{- include "agent-tenancy.validate" . }}
+{{- range $team := include "agent-tenancy.teams" . | fromYamlArray }}
+{{- $destinations := default (list (dict "namespaces" $team.namespaces)) $team.destinations }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $team.name | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "agent-tenancy.labels" $ | nindent 4 }}
+    app.kubernetes.io/part-of: {{ $team.name | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: {{ default (printf "Team %s" $team.name) $team.description | quote }}
+  sourceRepos:
+    {{- toYaml $team.sourceRepos | nindent 4 }}
+  destinations:
+    {{- range $dest := $destinations }}
+    {{- $server := default $.Values.defaultDestinationServer $dest.server }}
+    {{- range $ns := $dest.namespaces }}
+    - server: {{ $server | quote }}
+      namespace: {{ $ns | quote }}
+    {{- end }}
+    {{- end }}
+  destinationServiceAccounts:
+    {{- range $dest := $destinations }}
+    {{- $server := default $.Values.defaultDestinationServer $dest.server }}
+    {{- range $ns := $dest.namespaces }}
+    - server: {{ $server | quote }}
+      namespace: {{ $ns | quote }}
+      defaultServiceAccount: {{ printf "%s-deployer" $ns | quote }}
+    {{- end }}
+    {{- end }}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    {{- toYaml $.Values.allowedNamespaceResources | nindent 4 }}
+  namespaceResourceBlacklist:
+    - group: gitops.harness.io
+      kind: "*"
+    - group: argoproj.io
+      kind: "*"
+    - group: rbac.authorization.k8s.io
+      kind: "*"
+---
+apiVersion: gitops.harness.io/v1alpha1
+kind: HarnessGitopsProjectMapping
+metadata:
+  name: {{ $team.name | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "agent-tenancy.labels" $ | nindent 4 }}
+    app.kubernetes.io/part-of: {{ $team.name | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  agentRef:
+    name: {{ $.Values.agent.name | quote }}
+  appProject: {{ $team.name | quote }}
+  {{- with $team.orgId }}
+  orgId: {{ . | quote }}
+  {{- end }}
+  projectId: {{ $team.harnessProjectId | quote }}
+  autoCreateServiceEnv: false
+{{- end }}

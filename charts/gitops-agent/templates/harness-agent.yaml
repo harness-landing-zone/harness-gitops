@@ -1,0 +1,25 @@
+{{- include "gitops-agent.validate" . }}
+{{- $a := .Values.agent }}
+{{- $tenant := .Values.tenant }}
+{{- $apiKeyRef := default (printf "harness-api-key-%s" (replace "_" "-" $tenant)) $a.apiKeySecretRef }}
+{{- $tokenRef := default (printf "%s-token" $a.name) $a.tokenSecretRef }}
+apiVersion: gitops.harness.io/v1alpha1
+kind: HarnessGitopsAgent
+metadata:
+  name: {{ $a.name | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "gitops-agent.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  name: {{ $a.name | quote }}
+  identifier: {{ $a.identifier | quote }}
+  accountId: {{ $a.accountId | quote }}
+  orgId: {{ $tenant | quote }}
+  operator: {{ default "ARGO" $a.operator | quote }}
+  scope: ORG
+  type: {{ default "MANAGED_ARGO_PROVIDER" $a.type | quote }}
+  apiKeySecretRef: {{ $apiKeyRef | quote }}
+  tokenSecretRef: {{ $tokenRef | quote }}

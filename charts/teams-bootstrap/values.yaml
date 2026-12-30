@@ -1,8 +1,0 @@
-# Supplied from the registered spoke.
-tenant: ""
-environment: ""
-agentName: ""
-repoURL: ""
-
-# Each team supplies a name, a harnessProjectId and a list of namespaces.
-teams: []

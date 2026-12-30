@@ -1,0 +1,38 @@
+{{- include "eso-secrets.validateMode" . }}
+{{- if eq .Values.mode "harness-key" }}
+{{- if ne .Values.harnessKey.scope "ORG" }}{{ fail "harness-key currently supports ORG credentials only" }}{{ end }}
+{{- include "eso-secrets.validateTenant" . }}
+{{- $tenant := required "tenant is required in harness-key mode" .Values.tenant }}
+{{- $remoteKey := required "harnessKey.remoteKey is required (must be orgs/<tenant>/harness)" .Values.harnessKey.remoteKey }}
+{{- if ne $remoteKey (printf "orgs/%s/harness" $tenant) }}
+{{- fail (printf "harnessKey.remoteKey %q must equal orgs/%s/harness" $remoteKey $tenant) }}
+{{- end }}
+{{- $suffix := replace "_" "-" $tenant }}
+{{- $storeKind := default "SecretStore" .Values.harnessKey.secretStoreKind }}
+{{- $storeName := default (printf "hga-org-key-%s" $suffix) .Values.harnessKey.secretStore }}
+{{- $secret := printf "harness-api-key-%s" $suffix }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $secret | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "eso-secrets.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  refreshInterval: {{ default "1m" .Values.refreshInterval }}
+  secretStoreRef:
+    kind: {{ $storeKind | quote }}
+    name: {{ $storeName | quote }}
+  target:
+    name: {{ $secret | quote }}
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: api_key
+      remoteRef:
+        key: {{ $remoteKey | quote }}
+        property: api_key
+{{- end }}

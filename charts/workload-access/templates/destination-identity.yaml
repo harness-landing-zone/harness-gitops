@@ -1,0 +1,65 @@
+{{- include "workload-access.validate" . }}
+{{- $destName := default "workload-destination" .Values.destination.name }}
+{{- $tokenSecret := printf "%s-token" $destName }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $destName | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "workload-access.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+automountServiceAccountToken: false
+---
+# Kubernetes populates token and ca.crt. In hub-hosted mode, this scoped token is
+# published to the external secret store at destinations/<spoke>/<agent> and rotated
+# by Platform. In spoke-hosted mode, localClusterSecret syncs it locally via ESO.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $tokenSecret | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "workload-access.labels" . | nindent 4 }}
+  annotations:
+    kubernetes.io/service-account.name: {{ $destName | quote }}
+type: kubernetes.io/service-account-token
+{{- range $team := .Values.teams }}
+{{- range $namespace := $team.namespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $destName | quote }}
+  namespace: {{ $namespace | quote }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "endpoints", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    resourceNames: [{{ printf "%s-deployer" $namespace | quote }}]
+    verbs: ["impersonate"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $destName | quote }}
+  namespace: {{ $namespace | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $destName | quote }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $destName | quote }}
+    namespace: {{ $.Release.Namespace | quote }}
+{{- end }}
+{{- end }}

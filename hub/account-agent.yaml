@@ -1,12 +1,19 @@
-# Shared by the initial hub install and the manual hub-agent add-on.
+# Shared by the initial hub install and manual Platform agent upgrades.
 # Both use charts/gitops-helm and the same account agent and token Secret.
-# The runtime keeps the Platform mapping. Each agent's business-unit mappings
-# live under addons/control-plane/<hub>/gitops-agents-config/.
+# Team mappings live in fleet/tenancy/.
 
 harnessAgent:
   enabled: true
   spec:
     scope: ACCOUNT
+
+# Match the Stage 1 organization and project for Git-managed upgrades.
+projectMappings:
+  - name: hub-admin
+    appProject: platform-admin
+    orgId: gitops_reference
+    projectId: gitops_admin
+    autoCreateServiceEnv: false
 
 appProject:
   enabled: false
@@ -35,7 +42,7 @@ argo-cd:
     params:
       server.repo.server.timeout.seconds: "300"
       controller.repo.server.timeout.seconds: "300"
-      # A git files generator's * stops at /, so fleet-registration/*.yaml-style paths do
+      # A git files generator's * stops at /, so fleet/members/*.yaml-style paths do
       # not also match files in subfolders (legacy globbing does).
       applicationsetcontroller.enable.new.git.file.globbing: "true"
     cm:

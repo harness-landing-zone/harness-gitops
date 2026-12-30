@@ -1,0 +1,5 @@
+apiVersion: v2
+name: gitops-agent
+description: Registers a Harness GitOps Agent, locks down Argo CD's default AppProject, and grants own-namespace workload health watch RBAC.
+type: application
+version: 0.1.0

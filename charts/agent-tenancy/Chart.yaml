@@ -1,0 +1,5 @@
+apiVersion: v2
+name: agent-tenancy
+description: Manages team AppProjects (with mandatory impersonation), Harness project mappings, Git repository Secrets, and narrow Platform bootstrap AppProjects inside an agent namespace.
+type: application
+version: 0.1.0

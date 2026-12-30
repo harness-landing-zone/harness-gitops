@@ -1,0 +1,16 @@
+{{- include "agent-tenancy.validate" . }}
+{{- range $repo := .Values.repositories }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $repo.name | quote }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "agent-tenancy.labels" $ | nindent 4 }}
+    argocd.argoproj.io/secret-type: repository
+type: Opaque
+data:
+  type: {{ "git" | b64enc | quote }}
+  url: {{ $repo.url | b64enc | quote }}
+{{- end }}

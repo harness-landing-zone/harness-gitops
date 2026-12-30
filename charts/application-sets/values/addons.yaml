@@ -1,0 +1,84 @@
+# Hub ESO uses the chart defaults. Spokes require the scoped controller configuration.
+external-secrets:
+  enabled: false
+  name: '{{ .name }}-external-secrets'
+  selector:
+    matchLabels: {enable_external_secrets: "true"}
+    matchExpressions:
+      - {key: agent_placement, operator: NotIn, values: [hub]}
+  syncOptions: [CreateNamespace=true, ServerSideApply=true]
+  path: charts/external-secrets
+  helm:
+    releaseName: external-secrets
+  byFleet:
+    hub-cluster:
+      destination: {namespace: external-secrets}
+    spoke:
+      destination: {namespace: hga-system}
+      helm:
+        valueFiles: ['$values/fleet/external-secrets/spoke.yaml']
+
+hga-controller:
+  enabled: false
+  name: '{{ .name }}-hga-controller'
+  selector:
+    matchLabels: {fleet_member: spoke}
+    matchExpressions:
+      - {key: agent_placement, operator: NotIn, values: [hub]}
+  destination: {namespace: hga-system}
+  syncOptions: [CreateNamespace=true, ServerSideApply=true]
+  path: charts/harness-gitops-agent-controller
+  helm:
+    releaseName: hga-controller
+    valuesObject:
+      manager: {zapDevelopment: false}
+
+platform-agent:
+  enabled: false
+  setNames: {hub-cluster: hub-agent}
+  manualSync: true
+  name: '{{ .name }}-agent'
+  selector:
+    matchLabels: {fleet_member: hub-cluster}
+    matchExpressions:
+      - {key: environment, operator: Exists}
+  destination: {namespace: hga-hub-agent}
+  syncOptions: [ServerSideApply=true, FailOnSharedResource=true, Prune=false]
+  path: charts/gitops-helm
+  helm:
+    releaseName: hga-hub-agent
+    valueFiles:
+      - '$values/hub/account-agent.yaml'
+    valuesObject:
+      harnessAgent:
+        metadata:
+          name: 'hga-{{ .metadata.labels.environment }}-hub'
+        spec:
+          name: 'hga-{{ .metadata.labels.environment }}-hub'
+          tokenSecretRef: 'hga-{{ .metadata.labels.environment }}-hub-token'
+      harness:
+        gitopsServerHost: '{{ .metadata.annotations.gitops_server_host }}'
+        configMap:
+          http:
+            agentHttpTarget: '{{ .metadata.annotations.agent_http_target }}'
+        identity:
+          accountIdentifier: '{{ .metadata.annotations.harness_account_id }}'
+          agentIdentifier: 'hga_{{ .metadata.labels.environment }}_hub'
+      agent:
+        harnessName: 'hga-{{ .metadata.labels.environment }}-hub'
+        existingSecrets:
+          agentToken: 'hga-{{ .metadata.labels.environment }}-hub-token'
+
+devex-bootstrap-projects:
+  enabled: false
+  manualSync: true
+  name: '{{ .name }}-{{ trimSuffix ".yaml" .path.filename }}-bootstrap-project'
+  selector:
+    matchLabels: {fleet_member: hub-cluster}
+  gitFiles: 'fleet/bootstrap-projects/*.yaml'
+  destination: {namespace: hga-hub-agent}
+  syncOptions: [ServerSideApply=true, FailOnSharedResource=true, Prune=false]
+  path: charts/agent-tenancy
+  helm:
+    releaseName: '{{ trimSuffix ".yaml" .path.filename }}-bootstrap-project'
+    valueFiles: ['$values/{{ .path.path }}/{{ .path.filename }}']

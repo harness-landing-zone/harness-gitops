@@ -1,0 +1,45 @@
+# Select one mode per release:
+#   cluster-registration - Hub Argo CD cluster Secret for a managed spoke (clusters/<spoke>)
+#   harness-key          - Controller API key for agent registration (ORG in this workshop)
+#   remote-destination   - Scoped spoke destination cluster Secret for a hub-hosted agent (destinations/<spoke>/<agent>)
+mode: cluster-registration
+
+cluster:
+  name: ""
+tenant: ""
+environment: ""
+refreshInterval: 1m
+
+# Provider-agnostic ESO store reference (AWS SM, GCP SM, Vault, or k3d OpenBao).
+secretStoreKind: ClusterSecretStore
+secretStore: fleet-secrets
+
+# Mode: cluster-registration
+remoteKey: ""
+namespaces: ""
+clusterResources: ""
+labels: {}
+annotations: {}
+
+# Mode: harness-key
+harnessKey:
+  scope: ORG
+  remoteKey: ""
+  secretStoreKind: SecretStore
+  # Defaults to hga-org-key-<tenant-dns> when empty.
+  secretStore: ""
+
+# Mode: remote-destination (hub-hosted agent targeting a thin spoke)
+remoteDestination:
+  agentName: ""
+  # Explicit cluster key used for workload-to-destination selection (never wildcards).
+  clusterKey: ""
+  remoteKey: ""
+  secretStoreKind: SecretStore
+  # Defaults to dest-<cluster.name> when empty.
+  secretStore: ""
+  # Approved teams & namespaces (same schema as workload-access / agent-tenancy).
+  teams: []
+  # Optional extra labels/annotations (e.g., devex_repo_url, devex_revision, devex_path).
+  labels: {}
+  annotations: {}

@@ -1,0 +1,4 @@
+tenant: bu1
+crdInstall: true
+runtimeName: spoke-staging
+namespace: workload-agent

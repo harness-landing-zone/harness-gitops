@@ -26,7 +26,7 @@ spec:
       source:
         repoURL: '{{ .metadata.annotations.repo_url }}'
         targetRevision: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
-        path: fleet-registration/bootstrap
+        path: fleet/bootstrap
         directory:
           recurse: false
       syncPolicy:

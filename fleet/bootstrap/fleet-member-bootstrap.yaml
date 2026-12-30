@@ -1,0 +1,78 @@
+# The hub generates one bootstrap Application per registered spoke.
+# Pin both sources to this member. Thin spokes only receive workload access.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: fleet-member-bootstrap
+  namespace: hga-hub-agent
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+    applicationsSync: create-update
+  generators:
+    - clusters:
+        selector:
+          matchLabels:
+            fleet_member: spoke
+  template:
+    metadata:
+      name: '{{ .name }}-bootstrap'
+      labels:
+        cluster: '{{ .name }}'
+    spec:
+      project: platform-admin
+      destination:
+        name: hub-cluster
+        namespace: hga-hub-agent
+      sources:
+        - repoURL: '{{ .metadata.annotations.repo_url }}'
+          targetRevision: '{{ index .metadata.annotations "repo_revision" | default "HEAD" }}'
+          path: charts/application-sets
+          helm:
+            releaseName: '{{ .name }}-bootstrap'
+            valuesObject:
+              presets: [addons, agents, tenancy]
+              globalSelectors:
+                matchLabels: {fleet_member: spoke}
+                matchExpressions:
+                  - {key: agent_placement, operator: NotIn, values: [hub]}
+              memberName: '{{ .name }}'
+              project: platform-admin
+              repoURL: '{{ .metadata.annotations.repo_url }}'
+              revision: '{{ index .metadata.annotations "repo_revision" | default "HEAD" }}'
+              hga-controller: {enabled: true}
+              external-secrets: {enabled: true}
+              harness-key: {enabled: true}
+              tenant-agent: {enabled: true}
+              agent-tenancy: {enabled: true}
+              devex-bootstrap: {enabled: true}
+        - repoURL: '{{ .metadata.annotations.repo_url }}'
+          targetRevision: '{{ index .metadata.annotations "repo_revision" | default "HEAD" }}'
+          path: charts/application-sets
+          helm:
+            releaseName: '{{ .name }}-access'
+            parameters:
+              - name: remote-destination.enabled
+                value: '{{ and (eq (index .metadata.labels "agent_placement") "hub") (eq (index .metadata.labels "enable_remote_destination") "true") }}'
+            valuesObject:
+              memberName: '{{ .name }}'
+              project: platform-admin
+              repoURL: '{{ .metadata.annotations.repo_url }}'
+              revision: '{{ index .metadata.annotations "repo_revision" | default "HEAD" }}'
+              presets: [workload-access, tenancy]
+              globalSelectors:
+                matchLabels: {fleet_member: spoke}
+              workload-access:
+                enabled: true
+              workload-access-eso:
+                enabled: true
+      syncPolicy:
+        automated:
+          selfHeal: true
+          prune: false
+        retry:
+          limit: 100
+          backoff:
+            duration: 1m

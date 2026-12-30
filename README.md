@@ -1,33 +1,32 @@
 # Harness GitOps for Platform Engineering
 
-Platform Engineering uses one hub to register clusters and install shared
-infrastructure. Each spoke runs a namespaced GitOps agent with Argo CD and
-its own runtime token. The local workshop starts with **Staging**. **Prod**
-is an optional second test cluster. Both use the Harness organization
-**Business Unit 1** (identifier `bu1`).
+The workshop starts with a **hub only**. Platform Engineering provisions Harness
+identities and the k3d hub with OpenTofu. Argo CD reads the published branch to
+manage the fleet. Both Staging and Prod are opt-in examples.
 
-[Reference Architecture 1](docs/architecture.md) · [Run the workshop](workshop/README.md) · [Registration diagram](docs/diagrams/platform.svg)
+[Architecture](docs/architecture.md) · [Run the workshop](workshop/README.md) · [Team delivery](devex-team/README.md)
 
-![Staging first. Create or reuse Harness identities, bootstrap the hub from public Git, then register Staging. Check both agents before enabling Prod. Each spoke uses a separate cluster connection, a read-only role for the BU1 key in hub OpenBao and its own runtime token.](docs/diagrams/platform.svg)
+![Spoke-hosted registration after Platform enables the examples](docs/diagrams/platform.svg)
 
-## How a spoke joins
+## Where to make a change
 
-1. Platform provisions the spoke and stores its Kubernetes connection in hub OpenBao.
-2. **Fleet Members** reads a [member file](fleet-registration/fleet-members/hga-hub-agent/cluster-members/spoke-staging.yaml).
-   External Secrets creates the Argo CD cluster Secret on the hub.
-3. **Fleet Member Bootstrap** uses that Secret to install the controller,
-   External Secrets and [the agent with Argo CD](fleet-registration/spoke-bootstrap/agents/spoke-staging/agent-staging.yaml).
-4. Each spoke reads the shared BU1 key through its own read-only OpenBao
-   role. The local controller registers the agent. The namespaced runtime
-   connects to Harness with its own token.
-
-Platform hands over a healthy, registered agent on each enabled spoke.
-The core walkthrough ends at agent verification. The optional [DevEx rollout](devex-team/README.md#roll-out-staging)
-uses manual syncs to set up team access and deploy Hello on Staging.
+| Task | File |
+|---|---|
+| Enable hub components | [Hub bootstrap](bootstrap/cluster-addons.yaml) |
+| Review the hub agent and project mapping | [Account agent](hub/account-agent.yaml) |
+| Change a reusable component definition | [Chart presets](charts/application-sets/values/) |
+| Approve cluster registration | [Fleet members](fleet/members/) |
+| Configure spoke components | [Member bootstrap](fleet/bootstrap/fleet-member-bootstrap.yaml) |
+| Configure the two scoped ESO controllers | [Spoke ESO values](fleet/external-secrets/) |
+| Register tenant runtimes | [Agent records](fleet/agents/) and [Harness key selection](charts/application-sets/README.md#harness-key) |
+| Approve team projects and namespaces | [Agent tenancy](fleet/tenancy/) |
+| Connect one agent to multiple spokes | [Hub-hosted tenant agents](docs/architecture.md#hub-hosted-tenant-agents) |
+| Add an application to an approved destination | [DevEx workload records](devex-team/workloads/) |
 
 ## Validation status
 
-Live validation of this public revision is pending. Use the
-[fresh-test checklist](workshop/README.md#fresh-test-checklist) to verify
-Staging, optional Prod and cleanup. Test a pushed revision. Hub Argo CD
-cannot see unpushed local edits.
+The bundled walkthrough covers the account hub and optional spoke-hosted
+agents. Hub-hosted tenancy has been rendered offline with multiple destinations.
+Live credential delivery, reconciliation and recovery still need validation. Check the [migration notes](docs/architecture.md#migration)
+before switching an existing hub to this branch. Argo CD reads published Git
+content. Local edits alone do not change a running cluster.

@@ -1,0 +1,39 @@
+# Platform reviews this template. DevEx contributes only the workload records.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: team-b-workloads
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  syncPolicy:
+    applicationsSync: create-update
+    preserveResourcesOnDeletion: true
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels:
+                  tenant: bu1
+                  devex_bootstrap: "true"
+                matchExpressions:
+                  - key: cluster_key
+                    operator: Exists
+          - git:
+              repoURL: '{{ .metadata.annotations.devex_repo_url }}'
+              revision: '{{ .metadata.annotations.devex_revision }}'
+              files:
+                - path: 'devex-team/workloads/team-b/{{ .metadata.labels.cluster_key }}/*.yaml'
+  template:
+    metadata:
+      name: 'team-b-{{ .metadata.labels.cluster_key }}-{{ .workload.name }}'
+    spec:
+      project: team-b
+      source:
+        repoURL: '{{ .metadata.annotations.devex_repo_url }}'
+        targetRevision: '{{ .metadata.annotations.devex_revision }}'
+        path: 'devex-team/apps/team-b/{{ .workload.directory }}'
+      destination:
+        server: '{{ .server }}'
+        namespace: '{{ .workload.namespace }}'

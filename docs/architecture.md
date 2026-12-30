@@ -1,174 +1,191 @@
-# Reference Architecture 1 · One platform hub, one GitOps agent per spoke
+# Harness GitOps reference architecture
 
-Choose this model when Platform Engineering manages several Kubernetes
-clusters and needs the same onboarding process for each. The hub needs broad
-permissions to install controllers and grant access. Giving every GitOps
-runtime that same identity would let a mistake on one cluster affect others.
+OpenTofu creates the account agent and the root ApplicationSet. The root
+Application reads [bootstrap/](../bootstrap/). Its two children install hub
+add-ons and the fleet registration ApplicationSets under Platform control.
 
-**The hub manages the fleet. Each spoke registers its own agent.** The local
-controller handles registration and cleanup. The agent connects to Harness
-with its own token and runs with namespace-scoped Kubernetes permissions.
+[Registration diagram](diagrams/platform.svg) · [Workshop](../workshop/README.md)
 
-[Cluster and agent registration diagram](diagrams/platform.svg) · [Run the workshop](../workshop/README.md)
+## Hub and fleet
 
-## From Staging to Prod
+The [hub bootstrap](../bootstrap/cluster-addons.yaml) selects the
+[shared presets](../charts/application-sets/README.md) and
+enables ESO, the manual account agent upgrade and the manual DevEx bootstrap
+project. The existing agent and token keep their release identities.
 
-Suppose Business Unit 1 (`bu1`) needs the same GitOps setup on two clusters.
-Hub Argo CD reads [bootstrap/](../bootstrap/) at a published Git revision
-and installs the shared services. Platform starts with [Staging](../fleet-registration/fleet-members/hga-hub-agent/cluster-members/spoke-staging.yaml)
-and checks two separate registrations.
+[Fleet Members](../fleet/bootstrap/fleet-members.yaml) discovers
+only files ending in `.yaml` in the [member directory](../fleet/members/).
+Both examples end in `.yaml.example`. A cluster workspace alone cannot grant
+membership. After approval, ESO creates the Platform connection on the hub.
 
-1. **Register the cluster with the hub.** Provisioning writes the Staging
-   connection to `clusters/spoke-staging` in hub OpenBao. [Fleet Members](../fleet-registration/bootstrap/fleet-members.yaml)
-   reads the member file. External Secrets Operator (ESO) on the hub creates the
-   [cluster Secret](../charts/fleet-secret/templates/remote-cluster-secret.yaml)
-   that gives Argo CD access to Staging.
-2. **Register the agent with Harness.** [Fleet Member Bootstrap](../fleet-registration/bootstrap/fleet-member-bootstrap.yaml)
-   selects the cluster. Hub Argo CD installs the [controller, ESO and runtime](../fleet-registration/spoke-bootstrap/values.yaml).
-   The local controller registers [the Staging agent](../fleet-registration/spoke-bootstrap/agents/spoke-staging/agent-staging.yaml)
-   as `spoke_staging` in BU1 and writes `spoke-staging-token`.
+[Member bootstrap](../fleet/bootstrap/fleet-member-bootstrap.yaml)
+renders two Helm sources on the hub, each pinned to a registered cluster. The
+member name prefixes the generated ApplicationSets to avoid collisions.
 
-Check the hub and Staging agents for `Healthy=True` in Kubernetes and a
-connected status in Harness. The [hub health rule](../hub/account-agent.yaml)
-can report success as soon as an agent identifier exists.
+| Placement | Agent and tenancy | Workload cluster |
+|---|---|---|
+| `spoke` (default) | Restricted runtime and team projects on the spoke | Controller, scoped ESO, optional workload access and local destination |
+| `hub` | The same tenant runtime and team projects on the hub | Only approved namespaces, deployers and a scoped destination identity |
 
-Only then [enable Prod](../workshop/README.md#optional-prod). The
-[Prod example](../fleet-registration/fleet-members/hga-hub-agent/cluster-members/spoke-prod.yaml.example)
-is inactive until published as `spoke-prod.yaml`. Prod gets a separate
-connection at `clusters/spoke-prod`, its own [agent](../fleet-registration/spoke-bootstrap/agents/spoke-prod/agent-prod.yaml)
-`spoke_prod` and token `spoke-prod-token`. Recheck both spokes.
+Both placements use [tenant-agent](../charts/application-sets/values/agents.yaml).
+A host record is stored under `fleet/agents/<host>/`. The spoke
+[Staging agent](../fleet/agents/spoke-staging/agent-staging.yaml)
+installs its own Argo CD CRDs. Hub tenants share the Platform CRDs.
+The [Harness key](../charts/application-sets/README.md#harness-key) is selected
+once per host and tenant. Spokes read their approved membership. The hub
+uses an explicit list of organizations.
 
-**Staging first is a manual check.** Once Prod joins, a shared catalogue
-change can reach both clusters on the same Git revision.
+The host owns the agent runtime and tenancy. The workload cluster owns
+its namespace grants and deployers. Each agent has one tenancy record at
+`fleet/tenancy/<host>/<agent>.yaml`. Its `workloads` map supplies
+both the project destinations and each cluster's scoped grants. A spoke's
+registered tenant must agree with the selected Git records.
 
-## What Platform owns
+## Hub-hosted tenant agents
 
-Platform owns fleet membership, cluster access, shared infrastructure,
-namespaces, role-based access control (RBAC) and offboarding.
+This optional pattern has been exercised with synthetic records offline.
+The workshop starts with only the Platform account agent. Keep the
+spoke-hosted defaults unless you are deliberately testing remote delivery.
 
-| Component | Responsibility and reason for its permissions |
-|---|---|
-| Hub Argo CD | Uses [`platform-admin`](../charts/hub-bootstrap/templates/root-appset.yaml) for fleet infrastructure and a [cluster-admin connection per spoke](../workshop/2-clusters/k3d.sh). |
-| BU1 bootstrap | The hub reconciles Teams Bootstrap and DevEx Bootstrap under [`bu1-admin`](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml). The mapping targets BU1 GitOps Admin. Verify visibility and sync permissions with the intended Harness roles. |
-| Spoke `hga-system` | ESO supplies the BU1 key to the local agent controller. Its [ClusterRole](../charts/harness-gitops-agent-controller/templates/clusterrole.yaml) and [binding](../charts/harness-gitops-agent-controller/templates/clusterrolebinding.yaml) allow it to read, list, watch, create, patch and update Secrets in every namespace. |
-| Spoke `workload-agent` | [Runtime defaults](../fleet-registration/spoke-bootstrap/agents/default/agents.yaml) disable cluster roles and the implicit in-cluster destination. The [agent Role](../charts/gitops-helm/templates/gitops-agent/role.yaml) permits writes to Secrets and Argo CD objects in this namespace. A [second Role](../charts/agent-onboarding/templates/agent-rbac.yaml) supports health checks. |
+1. In [hub bootstrap values](../hub/bootstrap.yaml), enable `enable_agents`,
+   `enable_workload_access` and, for team delivery, `enable_devex_bootstrap`.
+   These labels belong to the OpenTofu-managed hub registration.
+   In the [hub ApplicationSet](../bootstrap/cluster-addons.yaml), enable
+   `harness-key`, `tenant-agent`, `agent-tenancy` and optionally `devex-bootstrap`.
+   Set `harness-key.tenants` to `[bu1]` for this example.
+2. Use a dedicated agent namespace and an unambiguous agent identifier.
+   The example below belongs in `fleet/agents/hub-cluster/bu1-agent.yaml`.
+3. Create `fleet/tenancy/hub-cluster/bu1-agent.yaml` based on the
+   [Staging record](../fleet/tenancy/spoke-staging/spoke-staging.yaml).
+   Set `agent.name` and `agentNamespace` to `bu1-agent`. Use each registered
+   spoke's exact HTTPS server. Keep one namespace list per team and spoke.
+   Authorize the hub and agent namespace explicitly in the
+   [bootstrap project](../fleet/bootstrap-projects/bu1.yaml).
+4. For each approved thin spoke, set `agent_placement: hub` in the physical
+   workspace and the registration labels. Set `tenant: bu1` in the member
+   record. Use the labels below. The member selects workload access on the
+   spoke and the credential in the agent namespace on the hub.
+5. Supply a restricted organization store in `hga-system` and a separate
+   destination store in the agent namespace for each spoke. The workshop
+   [helper](../workshop/2-clusters/k3d-openbao.sh) exposes `hub-org-store`,
+   `hub-dest-store` and `register-destination`. These are separate from
+   normal hub provisioning. Publish only the scoped delivery identity after
+   workload access is ready. Never reuse the Platform registration token.
+6. Review and sync the tenant agent, workload access, remote destinations,
+   team projects and DevEx bootstrap independently. Verify server URLs,
+   deployer impersonation and cross-team denial before workload sync.
 
-On Staging, Platform manually syncs [Teams Bootstrap](../fleet-registration/spoke-bootstrap/workloads/)
-first, then DevEx Bootstrap. The spoke's `repo_url` and `repo_revision`
-annotations select the platform charts. The [spoke settings](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
-select the DevEx repository and revision for the team list, workload
-catalogue and manifests. DevEx Bootstrap registers `devex.repository.url`
-with spoke Argo CD. The [default AppProject](../charts/agent-onboarding/templates/appprojects.yaml)
-allows no sources or destinations.
+```yaml
+# Agent record on hub-cluster
+tenant: bu1
+runtimeName: bu1-agent
+namespace: bu1-agent
+crdInstall: false
+```
+
+```yaml
+# Member labels on each remote spoke
+labels:
+  agent_placement: hub
+  agent_name: bu1-agent
+  enable_workload_access: "true"
+  enable_remote_destination: "true"
+  enable_devex_bootstrap: "true"
+```
+
+```yaml
+# Replace the workloads section of the tenancy record with approved destinations.
+workloads:
+  spoke-a:
+    server: https://spoke-a.example.invalid:6443
+    teams:
+      - name: team-a
+        namespaces: [team-a-staging]
+  spoke-b:
+    server: https://spoke-b.example.invalid:6443
+    teams:
+      - name: team-b
+        namespaces: [team-b-staging]
+```
+
+The example servers are placeholders. For another tenant, use its own
+namespace, runtime, tenancy, bootstrap project and reviewed team templates.
+Add its organization ID to `harness-key.tenants` once. The bundled DevEx
+templates select BU1.
 
 ## Platform and DevEx access
 
-Platform owns fleet membership, the spoke settings and charts, and approves
-changes to the [team access list](../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml).
-DevEx maintains the workload catalogue and spoke ApplicationSets. In this
-shared repository, protect the platform paths and require review of access
-changes. The Git URL alone cannot separate those responsibilities.
+Platform controls membership, the [shared restricted defaults](../fleet/agents/default.yaml),
+[BU1 permissions](../fleet/tenancy/spoke-staging/) and the
+[reviewed ApplicationSets](../devex-team/bootstrap/). Require administrative
+review on these paths. An ApplicationSet can choose the project for generated
+Applications. See [Argo CD security guidance](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/).
 
-Staging requires a matching service account for every sync. The workload
-destination can impersonate four team deployers and, after DevEx Bootstrap,
-[`devex-appsets`](../charts/devex-bootstrap/templates/access.yaml) in
-`workload-agent`. That fifth identity can create, update and patch ApplicationSets.
-Anyone who can change [the DevEx ApplicationSet](../devex-team/bootstrap/workloads-appset.yaml)
-and sync `devex-staging-cluster` can select other projects for generated
-Applications. Each project's restrictions still apply. Treat this as
-[administrative access to spoke Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/).
+The hub creates the narrow `bu1-devex-bootstrap` AppProject. It allows
+ApplicationSets from the approved repository only in the selected agent
+namespace. The tenant agent reads [workload records](../devex-team/workloads/)
+for each explicitly enabled cluster key and generates manual Applications
+under fixed team projects. The [locked default](../charts/gitops-agent/templates/default-appproject.yaml)
+has no sources or destinations.
 
-**The workshop shares a Harness project across two trust levels.** Both
-[hub `bu1-admin`](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml)
-and [spoke `devex-admin`](../charts/devex-bootstrap/templates/project.yaml)
-map to `bu1gitopsadmin`. Project-wide permissions can therefore extend to
-the hub bootstrap Applications. The mapping alone grants no permissions.
-Keep hub sync, platform chart changes and cluster-admin credentials with
-Platform. DevEx can administer spoke Argo CD without Kubernetes cluster-admin.
-For independent administration, use separate Harness projects and role
-assignments for hub bootstrap and spoke DevEx. The example does not
-implement that separation. Check inherited access before the
-[Staging rollout](../devex-team/README.md#roll-out-staging).
+For the local example, [one Staging file](../fleet/tenancy/spoke-staging/spoke-staging.yaml)
+supplies both workload access and team projects. The controller impersonates
+a named deployer for each approved server and namespace pair. The destination
+identity can impersonate several approved deployers. Test project restrictions
+and each deployer's Kubernetes permissions independently.
 
 ## Where credentials belong
 
-Git records membership, chart settings and secret paths for review.
-The [hub controller](../workshop/2-clusters/hub.tf) uses the account key in
-`hga-system/harness-api-key-secret` to register the hub agent. [Hub ESO](../addons/control-plane/hub-cluster/openbao-store/store.yaml)
-reads the Kubernetes connections from hub OpenBao.
+| Record | Purpose |
+|---|---|
+| `clusters/<spoke>` | Platform administration through the hub's restricted `fleet-secrets` store |
+| `orgs/<tenant>/harness` | Registration key read by the tenant controller through a namespaced store |
+| `destinations/<spoke>/<agent>` | Dedicated restricted connection for a hub-hosted tenant agent |
 
-The [workshop script](../workshop/2-clusters/k3d-openbao.sh) seeds only
-`tenant_controller_tokens["bu1"]` from [Stage 1](../workshop/1-harness-setup/README.md)
-at `orgs/bu1/harness`, property `api_key`. Each [spoke store](../charts/fleet-secret/templates/org-key.yaml)
-uses TLS and its own JWT role, `spoke-staging-bu1` or `spoke-prod-bu1`.
-At login, ESO sends its service-account JWT to hub OpenBao. OpenBao verifies
-the signature with the spoke's public keys and checks the issuer, subject
-and audience. Each spoke role can read the BU1 key but cannot read the
-separate cluster-admin connection records under `clusters/`.
-ESO writes `hga-system/harness-api-key-bu1` locally.
+The [workshop](../workshop/2-clusters/hub.tf) installs, initializes and
+seeds [OpenBao](../workshop/2-clusters/openbao/values.yaml) from
+[Stage 1 identities](../workshop/1-harness-setup/identities.tf). The hub
+[store](../workshop/2-clusters/openbao/stores/hub-cluster-store.yaml.tpl)
+is restricted to the Platform agent namespace. Each spoke authenticates through
+its own [JWT store](../workshop/2-clusters/openbao/stores/spoke-jwt-store.yaml.tpl).
+Spokes in the same BU share the registration key, but have distinct agent tokens.
 
-Sharing one [BU1 identity](../workshop/1-harness-setup/business-units.tf)
-avoids issuing a Harness API key per cluster. **Isolation is partial.**
-The Staging runtime token identifies only that agent. A leaked BU1 key
-can affect agents across the organization, including Prod. Rotation requires
-checking both controllers. A compromised hub or an unsafe change to its
-trusted Git revision can affect every registered cluster.
+The examples use central keys in `hga-system`. The tenant agent namespace
+receives a runtime token. On a spoke, a second scoped ESO controller reuses the
+first installation's CRDs and webhook to build the workload destination locally.
+No team receives the Platform credential.
 
-## Operating costs and alternatives
+The lab uses long-lived tokens and an in-memory backend. A restart requires
+[recovery](../workshop/2-clusters/README.md#after-an-openbao-restart).
+Production installations need a durable backend, tested recovery and separate
+credential rotation and revocation procedures.
 
-- Each spoke adds a controller, ESO, Argo CD and an agent to monitor and
-  upgrade. The hub needs access to every spoke API. Each spoke needs access
-  to hub OpenBao for key refresh.
-- Removing a member file leaves the registration in place. Deleting its
-  ExternalSecret can remove hub access. [Offboard the agent](../workshop/README.md#teardown)
-  while its controller and credentials are available.
-- For a single cluster, a local installation avoids fleet infrastructure.
-  A central controller can be simpler when one trusted operator manages all
-  registrations and can handle remote token delivery. If environments need
-  independent administration, a shared BU1 key and a common privileged hub
-  are a poor fit.
+## Migration
 
-## Workshop limits and evidence
+Publish the shared chart, bootstrap and [fleet records](../fleet/) together.
+The existing `fleet-registration` Application now reads [fleet/bootstrap/](../fleet/bootstrap/).
+Carry over any approved member files into [fleet/members/](../fleet/members/).
+The bundled examples stay inactive. The [hub agent values](../hub/account-agent.yaml)
+include the `hub-admin` mapping for manual upgrades.
 
-These manifests describe a k3d lab. Prod is a second test cluster.
-[Development OpenBao](../addons/defaults/openbao/values.yaml) loses data
-and trust configuration on restart, requiring [manual recovery](../workshop/2-clusters/README.md#after-an-openbao-restart).
-The lab uses long-lived cluster-admin tokens. Production use would require
-a durable store, tested recovery and a review of access and credential rotation.
+Prefer a fresh test hub for this revision. Existing Applications can survive
+when a Git file disappears because the catalogs preserve resources and use
+`create-update`. Before changing a running hub's revision, inventory the
+previous account configuration, Teams Bootstrap and DevEx Applications.
+Review owners and any Harness mappings before retiring them. Avoid two
+Applications managing the same resources. Do not prune old agent or mapping
+objects as a shortcut. Their finalizers can deregister Harness resources.
 
-A fresh public install, both spokes running together, recovery and teardown
-still need [live verification](../workshop/README.md#fresh-test-checklist).
+The new bootstrap project has no default Harness mapping. It replaces the
+old broad BU1 bootstrap policy for new installs. A previous `bu1-admin` or
+`devex-admin` mapping requires explicit review. Keep controllers and their
+credentials available through [offboarding](../workshop/README.md#teardown).
 
 ## Chart versions
 
-The workshop keeps its Helm charts in [charts/](../charts/). [OpenTofu](../workshop/2-clusters/hub.tf)
-installs the hub controller, account agent and bootstrap chart from the
-local checkout. Hub Argo CD reads the [hub add-ons](../addons/bootstrap/addons.yaml)
-and [spoke catalogue](../fleet-registration/spoke-bootstrap/values.yaml)
-from the configured public Git revision. Use the same revision in both places.
-
-| Vendored chart | Version | Installed on |
-|---|---|---|
-| `charts/harness-gitops-agent-controller` | `0.1.1` | Hub and spokes |
-| `charts/gitops-helm` | `1.3.0` | Hub and spokes |
-| `charts/external-secrets` | `2.15.0` | Hub and spokes |
-| `charts/openbao` | `0.30.8` (OpenBao `2.7.3`) | Hub only |
-
-[Package sources and checksums](../charts/VENDORED-ADDONS) record the
-upstream versions. Bootstrap needs no public Helm index. The clusters
-still need registry access to pull container images.
-
-The [GitOps chart values](../charts/gitops-helm/values.yaml) override the
-[Argo CD subchart](../charts/gitops-helm/charts/argo-cd/Chart.yaml) appVersion
-`v3.1.8` with `global.image`. The workshop renders
-`docker.io/harness/argocd:v3.5.3` and `harness/gitops-agent:v0.128.0`.
-
-| Workshop chart | Version | Purpose |
-|---|---|---|
-| `hub-bootstrap` | `0.1.0` | Root ApplicationSet |
-| `application-sets` | `0.2.0` | Hub, spoke and team catalogues |
-| `fleet-secret` | `0.3.0` | Cluster registration, organisation key, repository and workload destination |
-| `agent-onboarding` | `0.1.1` | Spoke agent and locked default project |
-| `gitops-agents-config` | `0.1.0` | Hub business-unit projects and mappings |
-| `teams-bootstrap` | `0.3.0` | Team namespaces, deployers, projects and mappings |
-| `devex-bootstrap` | `0.1.0` | Spoke DevEx access, project, mapping and entry ApplicationSet |
+The [vendored package list](../charts/VENDORED-ADDONS) records upstream
+versions and checksums. OpenBao lives under the workshop. The six custom charts
+are [hub-bootstrap](../charts/hub-bootstrap/), [application-sets](../charts/application-sets/),
+[eso-secrets](../charts/eso-secrets/), [gitops-agent](../charts/gitops-agent/),
+[workload-access](../charts/workload-access/) and [agent-tenancy](../charts/agent-tenancy/).
+Match your checkout to the Git revision the hub reads.

@@ -1,111 +1,101 @@
-# ApplicationSets
+# Fleet ApplicationSets
 
-The platform team uses this Helm chart to decide which components each
-cluster receives. A catalogue lists the components and the cluster labels
-that select them. For example, the hub can install OpenBao for the fleet
-while each spoke gets its own GitOps agent.
+The chart defines each component once. A bootstrap Application chooses presets,
+enables components and selects registered clusters. Each enabled component
+generates one ApplicationSet on the Platform hub.
 
-Helm renders one **ApplicationSet** per enabled catalogue entry. Fleet
-catalogues run on the hub. The [DevEx workload catalogue](../../devex-team/bootstrap/workloads/staging-cluster.yaml)
-runs on the spoke. The Argo CD ApplicationSet controller creates **Applications**
-for the matching clusters. Each Application tells Argo CD what to deploy
-and where.
+| Preset | Components |
+|---|---|
+| [addons](values/addons.yaml) | `external-secrets`, `hga-controller`, `platform-agent`, `devex-bootstrap-projects` |
+| [agents](values/agents.yaml) | `harness-key`, `tenant-agent` |
+| [tenancy](values/tenancy.yaml) | `agent-tenancy`, `devex-bootstrap`, `remote-destination` |
+| [workload-access](values/workload-access.yaml) | `workload-access`, `workload-access-eso` |
 
-## Where the configuration lives
+## Select components
 
-| File | What it controls |
-| --- | --- |
-| [Chart defaults](values.yaml) | Shared settings for naming, Git sources, projects and sync policies. |
-| [Hub add-ons](../../addons/bootstrap/addons.yaml) | Selects the hub for External Secrets, OpenBao, agent upgrades and [per-agent project configuration](../gitops-agents-config/README.md). |
-| [Spoke catalogue](../../fleet-registration/spoke-bootstrap/values.yaml) | Which controllers, agents, credentials and workload permissions each spoke receives. |
-| [Spoke bootstrap](../../fleet-registration/bootstrap/fleet-member-bootstrap.yaml) | Supplies the spoke name, Git revision and project, and restricts each selector to its own spoke. |
-| [Helm template](templates/application-sets.yaml) | Converts each enabled entry into an ApplicationSet with a generator and an Application template. |
-
-## How to read a catalogue entry
-
-This excerpt combines Staging's bootstrap settings with the repository
-source of `devex-bootstrap`. The full catalogue also loads the spoke values
-and installs the DevEx chart.
+The [hub](../../bootstrap/cluster-addons.yaml) enables three components by default.
+The [member bootstrap](../../fleet/bootstrap/fleet-member-bootstrap.yaml)
+uses two sources per registered member. One selects spoke-hosted infrastructure.
+The other manages approved workload access and optional remote registration.
 
 ```yaml
-group: spoke-staging
-namePrefix: spoke-staging-
-project: platform-admin
-applicationSets:
-  devex-bootstrap:
-    name: '{{ .name }}-devex-bootstrap'
-    project: bu1-admin
-    manualSync: true
-    gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
-    selector:
-      matchLabels:
-        name: spoke-staging
-        fleet_member: spoke
-        enable_agents: "true"
-        enable_workload_access: "true"
-        enable_workload_destination: "true"
-        enable_external_secrets: "true"
-        enable_devex_bootstrap: "true"
-      matchExpressions:
-        - key: tenant
-          operator: Exists
-        - key: environment
-          operator: Exists
-    destination:
-      namespace: workload-agent
-    sources:
-      - path: charts/fleet-secret
-        helm:
-          releaseName: spoke-repository
-          parameters:
-            - name: mode
-              value: repository
-            - name: repository.url
-              value: '{{ .devex.repository.url }}'
-              forceString: true
+presets: [addons, agents]
+globalSelectors:
+  matchLabels: {fleet_member: spoke}
+  matchExpressions:
+    - {key: agent_placement, operator: NotIn, values: [hub]}
+memberName: spoke-staging
+external-secrets: {enabled: true}
+harness-key: {enabled: true}
+tenant-agent: {enabled: true}
 ```
 
-1. **Name the ApplicationSet.** Helm loops over `.Values.applicationSets`.
-   It combines `namePrefix` with the entry key `devex-bootstrap` to produce
-   `spoke-staging-devex-bootstrap`. The required `group` label ties related
-   ApplicationSets and Applications together.
-2. **Select the cluster.** Argo CD compares `selector` with the labels on
-   each registered cluster Secret. Staging must match every condition,
-   including the tenant and environment labels.
-3. **Resolve the Application.** Helm leaves expressions such as `{{ .name }}`
-   intact. Argo CD combines the cluster details with the matching Git file
-   to generate `spoke-staging-devex-bootstrap` under `bu1-admin`.
-4. **Register the repository.** Platform syncs Teams Bootstrap first, then
-   DevEx Bootstrap. [Fleet Secret](../fleet-secret/README.md) registers
-   `devex.repository.url` on the spoke. The cluster's `repo_url` annotation
-   supplies the platform chart source.
+Preview a selection locally from the repository root.
 
-## When a component needs a Git file
+```bash
+helm template review charts/application-sets --namespace hga-hub-agent \
+  --set 'presets[0]=addons,globalSelectors.matchLabels.fleet_member=hub-cluster,external-secrets.enabled=true,platform-agent.enabled=true'
+```
 
-For fleet entries, a selector alone generates one Application per matching cluster. Adding
-`gitFiles` combines the cluster and Git generators in a matrix. Each matching
-file produces an Application for that cluster.
+- Use a list of preset names. Loading a preset enables nothing by itself.
+  Unknown components, duplicate definitions and quoted booleans fail rendering.
+- Set `fleet_member` to `hub-cluster` or `spoke`. For spokes, `memberName`
+  pins the generated selectors and prefixes the ApplicationSet names.
+  Global and component selectors must both match. `selectorMatchLabels`
+  adds constraints. Conflicting labels are rejected.
+- Set a distinct `group` for additional callers. It prefixes ApplicationSet
+  names and labels the generated Applications. Use disjoint cluster selections
+  so two callers cannot own the same Application.
+- `manualSync: true` disables automatic sync for a component. Required manual
+  reviews cannot be switched off. Source paths, Helm values, projects and
+  destinations are controlled by Platform in the reviewed presets.
+- `setNames` preserves existing ApplicationSet names. `byFleet` holds the
+  few differences in runtime policy, naming and scoped ESO configuration.
 
-Both `teams-bootstrap` and `devex-bootstrap` look for
-`fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml`.
-For Staging, the [matching file](../../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
-selects the DevEx repository, revision, path and cluster key. Teams Bootstrap
-reads the [team list](../../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml)
-from that source.
-If the ApplicationSet exists but no Application appears, check both the
-cluster labels and the file at the configured Git revision.
+## Harness key
 
-## Sources and sync behaviour
+The `agents` preset groups the controller's registration key with the tenant
+runtime. ESO retrieves the API key from a restricted store. Each registered
+agent receives a separate runtime token. Keep both credentials out of Git.
 
-- **Sources.** Use `path` and `releaseName` for a chart in Git, or
-  `chartName`, `chartRepository` and `defaultVersion` for a published chart.
-  Use `sources` for explicit Argo CD sources, as in the example. Helm rejects
-  entries that combine `sources` with either shorthand.
-- **Sync.** By default, fleet Applications sync automatically and correct drift.
-  Pruning is disabled. [Teams Bootstrap](../../fleet-registration/spoke-bootstrap/workloads/README.md)
-  and [DevEx Bootstrap](../../devex-team/README.md) use `manualSync: true`
-  so Platform can review the manifests before syncing. Team workloads
-  default to manual sync on the spoke.
-- **Removal.** The default `create-update` policy keeps existing Applications
-  when a cluster stops matching. Removing a label or file does not offboard
-  a spoke. Follow the [workshop teardown](../../workshop/README.md#teardown).
+- A spoke uses its [membership record](../../fleet/members/spoke-staging.yaml.example).
+  The registered `tenant` and `harness_api_key_path` must agree.
+- For a hub hosting tenant agents, list each approved organization once in
+  [the hub bootstrap](../../bootstrap/cluster-addons.yaml). This example
+  creates two key Applications regardless of the number of agents.
+
+```yaml
+harness-key:
+  enabled: true
+  tenants: [bu1, bu2]
+```
+
+The current workshop uses `ORG` credentials for tenant agents. Project-scoped
+keys require separate provisioning and policy support. The Platform account
+agent keeps its own Day 0 credential.
+
+## Where configuration lives
+
+[Agent records](../../fleet/agents/) choose identity, namespace and CRD
+ownership. The runtime uses [shared defaults](../../fleet/agents/default.yaml).
+[Tenancy records](../../fleet/tenancy/) define projects and namespace
+grants. See [hub-hosted tenant agents](../../docs/architecture.md#hub-hosted-tenant-agents)
+for a multi-destination example.
+
+## Migration and offboarding
+
+Version 0.4 replaces `catalog` and explicit `applicationSets` inputs with
+`presets`. The old workload list renderer and source-index overrides have
+been removed. Team delivery uses [reviewed ApplicationSets](../../devex-team/bootstrap/).
+The `platform-agent` switch retains the `hub-agent` ApplicationSet and
+`hub-cluster-agent` Application.
+The `harness-key` switch retains the existing `org-key` resource names and
+`harness-api-key-<tenant>` Secrets. Direct callers of the ESO chart use
+`mode: harness-key` and `harnessKey.remoteKey`.
+
+Update the chart, callers and Platform records in one published revision.
+Turning a switch off excludes it from the render. Existing ApplicationSets
+can still reconcile because pruning is disabled. Follow the
+[migration notes](../../docs/architecture.md#migration) and
+[offboarding procedure](../../workshop/README.md#teardown) before removing agents,
+mappings or credentials.

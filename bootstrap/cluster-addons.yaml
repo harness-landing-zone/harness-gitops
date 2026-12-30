@@ -20,25 +20,30 @@ spec:
       name: 'addons-{{ .name }}'
     spec:
       project: platform-admin
-      sources:
-        - repoURL: '{{ .metadata.annotations.repo_url }}'
-          targetRevision: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
-          ref: values
-        - repoURL: '{{ .metadata.annotations.repo_url }}'
-          targetRevision: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
-          path: charts/application-sets
-          helm:
-            releaseName: addons
-            valueFiles:
-              - '$values/addons/bootstrap/addons.yaml'
-            parameters:
-              - name: group
-                value: addons
-              - name: revision
-                value: '{{ default "HEAD" (index .metadata.annotations "repo_revision") }}'
-                forceString: true
-              - name: project
-                value: platform-admin
+      source:
+        repoURL: '{{ .metadata.annotations.repo_url }}'
+        targetRevision: '{{ index .metadata.annotations "repo_revision" | default "HEAD" }}'
+        path: charts/application-sets
+        helm:
+          releaseName: addons
+          valuesObject:
+            presets: [addons, agents, tenancy]
+            globalSelectors:
+              matchLabels: {fleet_member: hub-cluster}
+              matchExpressions:
+                - {key: addons, operator: NotIn, values: [self]}
+            project: platform-admin
+            revision: '{{ index .metadata.annotations "repo_revision" | default "HEAD" }}'
+            external-secrets: {enabled: true}
+            platform-agent: {enabled: true, manualSync: true}
+            devex-bootstrap-projects: {enabled: true}
+            # Optional tenant agents also require the host capabilities in hub/bootstrap.yaml.
+            harness-key:
+              enabled: false
+              tenants: []  # One entry per approved organization, e.g. [bu1, bu2].
+            tenant-agent: {enabled: false, manualSync: true}
+            agent-tenancy: {enabled: false}
+            devex-bootstrap: {enabled: false}
       destination:
         name: '{{ .name }}'
         namespace: hga-hub-agent

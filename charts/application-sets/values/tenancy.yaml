@@ -1,0 +1,87 @@
+# The host selects the tenancy files. Each team project can span multiple destinations.
+agent-tenancy:
+  enabled: false
+  manualSync: true
+  setNames: {spoke: spoke-tenancy, hub-cluster: hub-tenancy}
+  name: '{{ .agent.name }}-tenancy'
+  labels:
+    tenant: '{{ .tenant }}'
+    placement: '{{ if eq .metadata.labels.fleet_member "spoke" }}spoke{{ else }}hub{{ end }}'
+  byFleet:
+    hub-cluster:
+      name: '{{ .agentNamespace }}-tenancy'
+  selector:
+    matchLabels: {enable_agents: "true", enable_workload_access: "true"}
+    matchExpressions:
+      - {key: agent_placement, operator: NotIn, values: [hub]}
+      - {key: environment, operator: Exists}
+  gitFiles: 'fleet/tenancy/{{ .name }}/*.yaml'
+  destination: {namespace: '{{ .agentNamespace }}'}
+  syncOptions: [SkipDryRunOnMissingResource=true, ServerSideApply=true, FailOnSharedResource=true]
+  path: charts/agent-tenancy
+  helm:
+    releaseName: '{{ .agent.name }}-tenancy'
+    valuesObject:
+      hostCluster: '{{ .name }}'
+    valueFiles: ['$values/{{ .path.path }}/{{ .path.filename }}']
+
+devex-bootstrap:
+  enabled: false
+  manualSync: true
+  setNames: {spoke: spoke-devex-bootstrap, hub-cluster: hub-devex-bootstrap}
+  name: '{{ .agent.name }}-devex-bootstrap'
+  labels:
+    tenant: '{{ .tenant }}'
+    placement: '{{ if eq .metadata.labels.fleet_member "spoke" }}spoke{{ else }}hub{{ end }}'
+  byFleet:
+    hub-cluster:
+      name: '{{ .agentNamespace }}-devex-bootstrap'
+  project: '{{ replace "_" "-" .tenant }}-devex-bootstrap'
+  selector:
+    matchLabels: {enable_agents: "true", enable_workload_access: "true", enable_devex_bootstrap: "true"}
+    matchExpressions:
+      - {key: agent_placement, operator: NotIn, values: [hub]}
+  gitFiles: 'fleet/tenancy/{{ .name }}/*.yaml'
+  destination: {namespace: '{{ .agentNamespace }}'}
+  syncOptions: [ServerSideApply=true, FailOnSharedResource=true, Prune=false]
+  sources:
+    - repoURL: '{{ .devex.repository.url }}'
+      targetRevision: '{{ .devex.repository.revision }}'
+      path: '{{ .devex.repository.path }}'
+      directory: {recurse: false}
+
+# A registered thin spoke selects one approved agent. The credential lives on its host.
+remote-destination:
+  enabled: false
+  manualSync: true
+  name: '{{ .agentNamespace }}-dest-{{ .name }}'
+  labels: {placement: hub}
+  selector:
+    matchLabels: {fleet_member: spoke, agent_placement: hub, enable_workload_access: "true", enable_remote_destination: "true"}
+    matchExpressions:
+      - {key: agent_name, operator: Exists}
+      - {key: environment, operator: Exists}
+  gitFiles: 'fleet/tenancy/hub-cluster/{{ .metadata.labels.agent_name }}.yaml'
+  destination: {name: hub-cluster, namespace: '{{ .agentNamespace }}'}
+  syncOptions: [SkipDryRunOnMissingResource=true, ServerSideApply=true, FailOnSharedResource=true]
+  path: charts/eso-secrets
+  helm:
+    releaseName: 'dest-{{ .name }}'
+    values: |
+      {{ if ne .metadata.labels.agent_name .agent.name }}{{ fail "unapproved destination agent" }}{{ end }}
+      {{ if ne (index .workloads .name).server .server }}{{ fail "destination server differs from registration" }}{{ end }}
+      mode: remote-destination
+      cluster:
+        name: {{ .name | toJson }}
+      environment: {{ .metadata.labels.environment | toJson }}
+      tenant: {{ .tenant | toJson }}
+      remoteDestination:
+        agentName: {{ .agent.name | toJson }}
+        clusterKey: {{ .name | toJson }}
+        remoteKey: {{ printf "destinations/%s/%s" .name .agent.name | toJson }}
+        teams: {{ (index .workloads .name).teams | toJson }}
+        labels:
+          devex_bootstrap: {{ default "false" (index .metadata.labels "enable_devex_bootstrap") | toJson }}
+        annotations:
+          devex_repo_url: {{ .devex.repository.url | toJson }}
+          devex_revision: {{ .devex.repository.revision | toJson }}

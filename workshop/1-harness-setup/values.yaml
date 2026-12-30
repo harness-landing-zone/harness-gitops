@@ -20,8 +20,8 @@ platform:
   controller_id: hga_controller
 
 # Business unit organizations and team projects.
-# Match org IDs to `tenant` in fleet-registration/ and `bu` in workshop/2-clusters/cluster-values/,
-# and project IDs to `harnessProjectId` in devex-team/bootstrap/teams-bootstrap/.
+# Match org IDs to `tenant` in fleet/members/ and `bu` in workshop/2-clusters/cluster-values/,
+# and project IDs to `harnessProjectId` in fleet/tenancy/.
 business_units:
   bu1:
     name: Business Unit 1
