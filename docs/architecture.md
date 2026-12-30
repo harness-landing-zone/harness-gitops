@@ -49,7 +49,7 @@ namespaces, role-based access control (RBAC) and offboarding.
 | Component | Responsibility and reason for its permissions |
 |---|---|
 | Hub Argo CD | Uses [`platform-admin`](../charts/hub-bootstrap/templates/root-appset.yaml) for fleet infrastructure and a [cluster-admin connection per spoke](../workshop/2-clusters/k3d.sh). |
-| BU1 bootstrap | The hub reconciles Teams Bootstrap and DevEx Bootstrap under [`bu1-admin`](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml). The mapping targets BU1 GitOps Admin. Verify visibility and sync permissions with the intended Harness roles. |
+| Staging bootstrap | [Fleet Member Bootstrap](../fleet-registration/bootstrap/fleet-member-bootstrap.yaml) assigns both manual Applications to `platform-admin`. Platform reviews the destination and permissions before syncing. |
 | Spoke `hga-system` | ESO supplies the BU1 key to the local agent controller. Its [ClusterRole](../charts/harness-gitops-agent-controller/templates/clusterrole.yaml) and [binding](../charts/harness-gitops-agent-controller/templates/clusterrolebinding.yaml) allow it to read, list, watch, create, patch and update Secrets in every namespace. |
 | Spoke `workload-agent` | [Runtime defaults](../fleet-registration/spoke-bootstrap/agents/default/agents.yaml) disable cluster roles and the implicit in-cluster destination. The [agent Role](../charts/gitops-helm/templates/gitops-agent/role.yaml) permits writes to Secrets and Argo CD objects in this namespace. A [second Role](../charts/agent-onboarding/templates/agent-rbac.yaml) supports health checks. |
 
@@ -78,17 +78,16 @@ and sync `devex-staging-cluster` can select other projects for generated
 Applications. Each project's restrictions still apply. Treat this as
 [administrative access to spoke Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/).
 
-**The workshop shares a Harness project across two trust levels.** Both
-[hub `bu1-admin`](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml)
-and [spoke `devex-admin`](../charts/devex-bootstrap/templates/project.yaml)
-map to `bu1gitopsadmin`. Project-wide permissions can therefore extend to
-the hub bootstrap Applications. The mapping alone grants no permissions.
-Keep hub sync, platform chart changes and cluster-admin credentials with
-Platform. DevEx can administer spoke Argo CD without Kubernetes cluster-admin.
-For independent administration, use separate Harness projects and role
-assignments for hub bootstrap and spoke DevEx. The example does not
-implement that separation. Check inherited access before the
-[Staging rollout](../devex-team/README.md#roll-out-staging).
+The hub has one [project mapping](../addons/control-plane/hub-cluster/gitops-helm/values.yaml).
+It maps `platform-admin` to `gitops_reference/gitops_admin`. This AppProject
+allows all destinations and resource kinds. Restrict hub sync and edit access
+to Platform and review the generated manifests before granting spoke access.
+
+On Staging, [`devex-admin`](../charts/devex-bootstrap/templates/project.yaml)
+maps to `bu1/bu1gitopsadmin`. The team projects map to `bu1/team_a` and
+`bu1/team_b`. Keep BU1 role assignments scoped to the appropriate projects
+and check inherited roles before the [Staging rollout](../devex-team/README.md#roll-out-staging).
+Project mappings alone grant no user permissions.
 
 ## Where credentials belong
 
@@ -178,6 +177,5 @@ The [GitOps chart values](../charts/gitops-helm/values.yaml) override the
 | `application-sets` | `0.2.0` | Hub, spoke and team catalogues |
 | `fleet-secret` | `0.4.0` | Cluster registration, Harness key, repository and workload destination |
 | `agent-onboarding` | `0.1.1` | Spoke agent and locked default project |
-| `gitops-agents-config` | `0.1.0` | Hub business-unit projects and mappings |
 | `teams-bootstrap` | `0.3.0` | Team namespaces, deployers, projects and mappings |
 | `devex-bootstrap` | `0.1.0` | Spoke DevEx access, project, mapping and entry ApplicationSet |

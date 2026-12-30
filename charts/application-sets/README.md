@@ -16,7 +16,7 @@ and where.
 | File | What it controls |
 | --- | --- |
 | [Chart defaults](values.yaml) | Shared settings for naming, Git sources, projects and sync policies. |
-| [Hub add-ons](../../addons/bootstrap/addons.yaml) | Selects the hub for External Secrets, agent upgrades and [per-agent project configuration](../gitops-agents-config/README.md). |
+| [Hub add-ons](../../addons/bootstrap/addons.yaml) | Selects the hub for External Secrets and agent upgrades. |
 | [Spoke catalogue](../../fleet-registration/spoke-bootstrap/values.yaml) | Which controllers, agents, credentials and workload permissions each spoke receives. |
 | [Spoke bootstrap](../../fleet-registration/bootstrap/fleet-member-bootstrap.yaml) | Supplies the spoke name, Git revision and project, and restricts each selector to its own spoke. |
 | [Helm template](templates/application-sets.yaml) | Converts each enabled entry into an ApplicationSet with a generator and an Application template. |
@@ -34,7 +34,6 @@ project: platform-admin
 applicationSets:
   devex-bootstrap:
     name: '{{ .name }}-devex-bootstrap'
-    project: bu1-admin
     manualSync: true
     gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
     selector:
@@ -74,7 +73,7 @@ applicationSets:
    including the tenant and environment labels.
 3. **Resolve the Application.** Helm leaves expressions such as `{{ .name }}`
    intact. Argo CD combines the cluster details with the matching Git file
-   to generate `spoke-staging-devex-bootstrap` under `bu1-admin`.
+   to generate `spoke-staging-devex-bootstrap` under the shared `platform-admin` project.
 4. **Register the repository.** Platform syncs Teams Bootstrap first, then
    DevEx Bootstrap. [Fleet Secret](../fleet-secret/README.md) registers
    `devex.repository.url` on the spoke. The cluster's `repo_url` annotation

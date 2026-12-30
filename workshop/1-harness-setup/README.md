@@ -50,7 +50,12 @@ environment would change. For the default setup, expect the following.
 tofu -chdir=workshop/1-harness-setup apply
 ```
 
-Confirm the identities in Harness. Stage 2 uses the [outputs](outputs.tf)
+Confirm the identities in Harness. The default BU1 projects are `team_a`
+and `team_b`. For the optional DevEx rollout, create or verify
+`bu1gitopsadmin` in BU1 before syncing DevEx Bootstrap. Only the spoke's
+`devex-admin` mapping needs it.
+
+Stage 2 uses the [outputs](outputs.tf)
 from the default workspace's local state. The hub controller uses
 `controller_token` at account scope. The [seed script](../2-clusters/k3d-openbao.sh)
 selects only `tenant_controller_tokens["bu1"]` for OpenBao and skips other

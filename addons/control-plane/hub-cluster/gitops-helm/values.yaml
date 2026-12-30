@@ -1,4 +1,4 @@
-# The runtime retains only its bootstrap mapping. Business units use gitops-agents-config.
+# Platform owns the hub bootstrap Applications through this mapping.
 projectMappings:
   # Match the organisation and project selected in Stage 1.
   - name: hub-admin

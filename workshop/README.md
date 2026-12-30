@@ -44,9 +44,8 @@ before running Stage 2.
    reviewed DevEx files. Publish these settings in the fleet revision.
 2. In [hub.yaml](2-clusters/cluster-values/hub.yaml), set `repo_url` to that
    same fork URL and `revision` to the published fleet revision. The
-   [hub project](../charts/gitops-agents-config/templates/projects.yaml)
-   permits only that repository. Leaving DevEx on the original URL prevents
-   Teams Bootstrap from using its team list.
+   [hub project](../charts/hub-bootstrap/templates/root-appset.yaml)
+   uses that URL as its Git source.
 
 Use the same branch for the hub and DevEx when they share a repository.
 Teams Bootstrap and the workload catalogue load Helm values from that
@@ -89,11 +88,38 @@ row, with the Git commit, workspace, context and non-secret observations.
 | Check | Expected evidence |
 |---|---|
 | Hub | Account agent healthy in Kubernetes and connected in Harness. Bootstrap and add-ons synced at the intended revisions. OpenTofu-managed OpenBao and `ClusterSecretStore/fleet-secrets` Ready. |
-| Staging | Hub cluster Secret present, four infrastructure Applications synced, two manual bootstrap Applications visible, Harness key ready, `spoke_staging` healthy and connected in BU1. |
+| Staging | Hub cluster Secret present, four infrastructure Applications synced, two manual bootstrap Applications in `platform-admin`, Harness key ready, `spoke_staging` healthy and connected in BU1. |
 | Isolation | Separate controller and runtime namespaces. No controller API key in `workload-agent`. The runtime cannot create cluster role bindings. |
 | Optional Prod | Without activation, no Prod member Application. After activation, independent cluster Secret and runtime token, both agents healthy. |
 | Recovery | After a planned restart in the disposable lab, [restore OpenBao](2-clusters/README.md#after-an-openbao-restart) and repeat the checks. |
 | Cleanup | Confirm each workshop-owned mapping and agent is gone from Harness, k3d clusters are removed and reused resources are preserved. |
+
+## Move existing bootstrap Applications to Platform
+
+Skip this section on a fresh hub. Earlier versions mapped the hub into
+BU1. The add-ons Application has pruning disabled, so deleting the chart
+from Git can leave the old ApplicationSet and its resources on the hub.
+
+1. Refresh `fleet-registration` and `addons-hub-cluster` at the published
+   revision. Wait for `spoke-staging-bootstrap` to reconcile. Confirm both
+   `spoke-staging-teams-bootstrap` and `spoke-staging-devex-bootstrap`
+   now use `platform-admin`, still target Staging and appear under
+   `gitops_reference/gitops_admin`. Keep pruning off.
+2. Check that no hub Application or ApplicationSet template still selects
+   `bu1-admin`. Verify the add-ons catalogue no longer renders the old
+   `gitops-agents-config` ApplicationSet and its only child is
+   `hub-cluster-account-agent-config`. Remove that ApplicationSet with
+   `--cascade=orphan`, then remove the child Application without cascading
+   to its resources. Stop if ownership or deletion finalizers are unclear.
+3. Match the old hub mapping against Harness using the [ownership checks](#remove-the-spokes).
+   Expect `account.hga_test_hub`, AppProject `bu1-admin`, target
+   `bu1/bu1gitopsadmin` and `autoCreateServiceEnv: false`. Delete only the
+   verified `bu1-admin` mapping in `hga-hub-agent` and let the controller
+   deregister it. Confirm its mapping ID is gone in Harness before deleting
+   the unused hub AppProject of the same name.
+4. Verify the hub retains `hub-admin`. Keep the BU1 Harness project and
+   the spoke's `devex-admin` and team mappings intact. Check the spoke
+   Applications and Hello if already deployed.
 
 ## Teardown
 
@@ -185,17 +211,13 @@ tofu -chdir=workshop/2-clusters workspace select "$spoke" &&
 
 ### Remove the hub
 
-After offboarding the spokes, remove the workshop's hub mappings before
-deleting the account agent. The optional BU1 mapping comes from the
-[account agent configuration](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml).
-Keep the controller running. These commands assume the default `test` environment.
-Apply the same ownership and Harness identity checks to the hub agent
-and its mappings in `hga-hub-agent`. Skip the first command if you verified
-that the optional BU1 mapping was never installed.
+After offboarding the spokes, keep the hub controller running. Apply the
+same ownership and Harness identity checks to the hub agent and its
+`hub-admin` mapping in `hga-hub-agent`. Expect `platform-admin` mapped to
+`gitops_reference/gitops_admin`. Resolve any additional mappings before
+continuing. These commands assume the default `test` environment.
 
 ```bash
-kubectl --context k3d-hga-hub -n hga-hub-agent delete \
-  harnessgitopsprojectmappings.gitops.harness.io/bu1-admin --wait=true --timeout=5m &&
 kubectl --context k3d-hga-hub -n hga-hub-agent delete \
   harnessgitopsprojectmappings.gitops.harness.io/hub-admin --wait=true --timeout=5m
 ```

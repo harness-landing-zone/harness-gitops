@@ -102,36 +102,21 @@ release. It should have no Argo CD Application.
 
 ### Review the hub agent and project access
 
-OpenTofu installs the account agent and Argo CD once and keeps the Helm
-release for workshop teardown. Platform manages subsequent changes through
-two manual Applications under Platform Admin.
+OpenTofu installs the account agent and Argo CD and retains the Helm release
+for teardown. Platform manages upgrades through `hub-cluster-agent`.
+Review the [runtime defaults](../../hub/account-agent.yaml), existing token
+reference and [Platform mapping](../../addons/control-plane/hub-cluster/gitops-helm/values.yaml).
+Confirm the organisation and project IDs match Stage 1. If a different
+Application owns the runtime or mapping, resolve ownership before syncing.
 
-| Application | What to review |
-|---|---|
-| `hub-cluster-agent` | [Runtime defaults](../../hub/account-agent.yaml), the existing token reference and the [Platform mapping](../../addons/control-plane/hub-cluster/gitops-helm/values.yaml). Confirm the organisation and project IDs match Stage 1. |
-| `hub-cluster-account-agent-config` | The [BU1 AppProject and mapping](../../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml). Check the agent name, namespace and approved spoke destinations. |
+Manually sync `hub-cluster-agent` with pruning off. Check that the account
+agent stays connected and that `hub-admin` is Ready. This is the only hub
+mapping. It links `platform-admin` to `gitops_reference/gitops_admin`.
 
-For a new hub, review and sync the runtime first with pruning off. Confirm
-the agent is connected and the Platform mapping is Ready. The example
-uses the default `test` environment. If you chose another environment,
-update `agentRef.name` to match the installed account agent.
-
-Create or verify the `bu1gitopsadmin` Harness project in `bu1` before
-syncing the configuration Application. Stage 1 creates only the two team
-projects by default. Review the [configuration chart](../../charts/gitops-agents-config/README.md),
-sync without pruning and check that the BU1 mapping reports `Ready=True`.
-For spokes registered with `tenant: bu1`, [Fleet Member Bootstrap](../../fleet-registration/bootstrap/fleet-member-bootstrap.yaml)
-assigns Teams Bootstrap and DevEx Bootstrap to the hub's `bu1-admin` AppProject.
-Both sync manually. The parent, controller, agent, External Secrets and
-Harness key stay in `platform-admin`.
-
-The workshop also uses `bu1gitopsadmin` for the spoke's `devex-admin`
-mapping. Review the [shared project limitation](../../docs/architecture.md#platform-and-devex-access)
-before granting any project-wide access.
-
-If another Application already owns either resource, stop before syncing.
-Transfer tracking ownership after verifying the previous source no longer
-renders those resources. Keep both objects intact during the handoff.
+```bash
+kubectl --context "$hub" -n hga-hub-agent wait --for=condition=Ready \
+  harnessgitopsprojectmappings.gitops.harness.io/hub-admin --timeout=5m
+```
 
 ### If hub bootstrap times out
 
@@ -189,7 +174,7 @@ Exclude `member-<spoke>` and `<spoke>-bootstrap` from the counts below.
 Both target the hub. After the cluster Secret registers the spoke, check
 the Applications targeting it on the hub.
 
-| Spoke | Four automatic Applications in `platform-admin` | Manual Applications in `bu1-admin` |
+| Spoke | Four automatic Applications in `platform-admin` | Manual Applications in `platform-admin` |
 |---|---|---|
 | Staging (six total) | `spoke-staging-hga-controller`, `spoke-staging-external-secrets`, `spoke-staging-harness-key`, `spoke-staging-agent-staging` | `spoke-staging-teams-bootstrap`, `spoke-staging-devex-bootstrap` |
 | Activated Prod (four total) | `spoke-prod-hga-controller`, `spoke-prod-external-secrets`, `spoke-prod-harness-key`, `spoke-prod-agent-prod` | None |
@@ -220,14 +205,17 @@ spoke JWT role. Never substitute the hub account key.
 
 ### Check Staging bootstrap access
 
-Once Staging is registered, open **Business Unit 1 → GitOps Admin → Applications**
-with a Project Viewer account. Check both manual hub Applications. Verify
-that resource trees are visible and that sync, edit and delete are unavailable.
-Check for inherited permissions if any of those actions are available.
+In Harness, open **GitOps Reference Architecture → GitOps Admin → Applications**.
+Confirm both manual Applications use the hub agent and target `spoke-staging`.
+Review the resource trees with Platform access. A user with only BU1 project
+permissions should have no access to these hub Applications. Check inherited
+roles if access differs.
 
 For the optional [DevEx rollout](../../devex-team/README.md#roll-out-staging),
-Platform syncs Teams Bootstrap first, verifies its mappings and destination,
-then syncs DevEx Bootstrap. Keep pruning off for both.
+Platform syncs Teams Bootstrap first and verifies the mappings and destination.
+Confirm `bu1gitopsadmin` exists in BU1 before syncing DevEx Bootstrap. Keep
+pruning off for both. Verify the spoke's `devex-admin` mapping is Ready and
+the spoke catalogue appears in `bu1/bu1gitopsadmin`.
 
 Return to the [fresh-test checklist](../README.md#fresh-test-checklist)
 or [teardown](../README.md#teardown).

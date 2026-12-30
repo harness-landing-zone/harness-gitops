@@ -2,9 +2,10 @@
 
 DevEx adds one entry to the [Staging team list](../../../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml)
 and opens a pull request. Platform Engineering verifies that the Harness
-project belongs to the spoke's organisation, checks the namespaces against
-the [hub project destinations](../../../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml)
-and reviews the rendered access.
+project belongs to the spoke's organisation and reviews the target cluster,
+namespaces and rendered permissions. Both manual Applications run on the
+hub under [`platform-admin`](../../../charts/hub-bootstrap/templates/root-appset.yaml),
+which allows all destinations. Review the namespace list before syncing.
 
 ```yaml
 teams:

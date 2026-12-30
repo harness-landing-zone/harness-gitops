@@ -33,8 +33,10 @@ Use a fresh lab if Argo CD previously managed OpenBao.
    connects to Harness with its own token.
 
 Platform hands over a healthy, registered agent on each enabled spoke.
-The core walkthrough ends at agent verification. The optional [DevEx rollout](devex-team/README.md#roll-out-staging)
-uses manual syncs to set up team access and deploy Hello on Staging.
+For the optional [DevEx rollout](devex-team/README.md#roll-out-staging),
+Platform syncs Teams Bootstrap and DevEx Bootstrap on the hub under
+`platform-admin`. BU1 manages the workload catalogue and team Applications
+on Staging through the spoke agent.
 
 ## Validation status
 

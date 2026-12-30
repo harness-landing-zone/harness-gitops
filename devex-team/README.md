@@ -7,27 +7,19 @@ on the spoke.
 
 ## What to look for in Harness
 
-Open **Business Unit 1 → GitOps Admin → Applications**. The agent identifies
-which cluster reconciles each Application.
+Platform uses **GitOps Reference Architecture → GitOps Admin → Applications**
+(`gitops_reference/gitops_admin`). BU1 uses its own project
+(`bu1/bu1gitopsadmin`) for the spoke catalogue.
 
-| Agent | Argo CD project | Application | What to review |
+| Harness project | Agent and Argo CD project | Application | What to review |
 | --- | --- | --- | --- |
-| Hub | `bu1-admin` | `spoke-staging-teams-bootstrap` | Team namespaces, deployer permissions, AppProjects, mappings and the workload destination |
-| Hub | `bu1-admin` | `spoke-staging-devex-bootstrap` | DevEx repository, spoke admin access and entry ApplicationSet |
-| Staging | `devex-admin` | `devex-staging-cluster` | The [DevEx workloads ApplicationSet](bootstrap/workloads-appset.yaml) |
-| Staging | `devex-admin` | `workloads-staging-cluster` | The Team A and Team B ApplicationSets |
+| `gitops_admin` | Hub · `platform-admin` | `spoke-staging-teams-bootstrap` | Team namespaces, deployers, AppProjects, mappings and the workload destination |
+| `gitops_admin` | Hub · `platform-admin` | `spoke-staging-devex-bootstrap` | DevEx repository, spoke admin access and entry ApplicationSet |
+| `bu1gitopsadmin` | Staging · `devex-admin` | `devex-staging-cluster` | The [DevEx workloads ApplicationSet](bootstrap/workloads-appset.yaml) |
+| `bu1gitopsadmin` | Staging · `devex-admin` | `workloads-staging-cluster` | The Team A and Team B ApplicationSets |
 
-The two hub Applications use the [BU1 hub mapping](../addons/control-plane/hub-cluster/gitops-agents-config/account-agent/values.yaml).
-Viewing them requires access to BU1 GitOps Admin. The mapping alone grants
-no user permissions. Use a viewer-only account to check resource-tree access.
-Project Admin includes edit, sync and delete permissions. Check inherited
-roles at the organisation and account levels as well.
-
-**Shared access in the workshop.** Both hub `bu1-admin` and spoke
-`devex-admin` map to `bu1gitopsadmin`. A project-wide sync grant can reach
-both agents. Keep hub bootstrap syncs and the cluster-admin connection with
-Platform. For separate administration, split the Harness projects and role
-assignments as described in [Platform and DevEx access](../docs/architecture.md#platform-and-devex-access).
+Keep hub sync permissions with Platform. Check [inherited access](../docs/architecture.md#platform-and-devex-access)
+if a BU1-only user can manage either hub Application.
 
 ## Add an application
 
@@ -65,11 +57,13 @@ kubectl kustomize devex-team/apps/team-a/staging
 
 ## Roll out Staging
 
-1. Verify the BU1 mapping is Ready and both hub Applications belong to
-   `bu1-admin`. Platform reviews and manually syncs Teams Bootstrap with
-   pruning off. Confirm the four namespaces, team mappings and workload
-   destination are ready.
-2. Platform reviews and manually syncs DevEx Bootstrap with pruning off.
+1. Verify the hub's `hub-admin` mapping is Ready and both hub Applications
+   belong to `platform-admin`. Platform reviews and manually syncs Teams
+   Bootstrap with pruning off. Confirm the four namespaces, team mappings
+   and workload destination are ready.
+2. Confirm the [configured DevEx project](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
+   exists in BU1. Platform reviews and manually syncs DevEx Bootstrap with
+   pruning off. Verify the spoke's `devex-admin` mapping is Ready.
 3. On the Staging agent, an authorised operator reviews [workloads-appset.yaml](bootstrap/workloads-appset.yaml)
    and syncs `devex-staging-cluster` in the `devex-admin` AppProject,
    followed by `workloads-staging-cluster`. Verify both team ApplicationSets.
@@ -78,9 +72,9 @@ kubectl kustomize devex-team/apps/team-a/staging
 
 ### Existing installations
 
-When moving the two hub Applications from `platform-admin`, keep their names
-and destinations unchanged. Check their new project and resource trees
-before syncing. Changing the project alone requires no workload redeployment.
+For a hub previously mapped into BU1, follow the
+[hub migration](../workshop/README.md#move-existing-bootstrap-applications-to-platform)
+before rolling out changes. Keep both Application names and destinations intact.
 
 For an upgrade from the standalone Hello Application, keep pruning off during
 the handover. Verify the team AppProjects and mappings retain their identities,
