@@ -14,7 +14,7 @@ use separate releases to configure the same spoke.
 | Mode | Where it runs | When to use it |
 | --- | --- | --- |
 | [`remote`](templates/remote-cluster-secret.yaml) (default) | Hub cluster | Register a spoke with Argo CD on the hub so the platform team can install and manage shared services there. |
-| [`org-key`](templates/org-key.yaml) | Spoke cluster | Give the local controller permission to register the spoke’s GitOps agent in a specific Harness organisation. |
+| [`harness-key`](templates/harness-key.yaml) | Spoke cluster | Give the local controller permission to register the spoke’s GitOps agent in a specific Harness organisation. |
 | [`repository`](templates/repository.yaml) | Spoke cluster | Register the public workshop repository or a public fork so Argo CD can read application manifests without Git credentials. |
 | [`workload-destination`](templates/workload-destination.yaml) | Spoke cluster | Let Argo CD deploy to approved namespaces on the same cluster using each team’s designated service account. |
 
@@ -41,23 +41,33 @@ starts with two Helm expressions.
 `fleet-secret.validateCommon` checks that `cluster.name` is a valid DNS
 label of up to 40 characters and rejects the reserved names `hub-cluster`
 and `in-cluster`. It also checks the format of `tenant` and `environment`
-when supplied. The `remote`, `org-key` and `workload-destination` templates
+when supplied. The `remote`, `harness-key` and `workload-destination` templates
 share these checks. The `repository` template validates its Git URL separately.
 
 The other helper, `fleet-secret.labels`, adds chart and release information
 to the hub’s ExternalSecret so operators can identify which release created it.
 
-## How the organisation key works
+## How the Harness key works
 
-For example, if two teams in one Harness organisation share a spoke,
-the local controller can register one agent for both teams. In `org-key`
-mode, External Secrets Operator (ESO) reads the organisation’s API key
-from OpenBao and creates a Kubernetes Secret for the controller. The
-controller uses the permissions assigned to that key to register the agent
-and manage project mappings within the organisation.
+Platform supplies two stores. In k3d the [workshop](../../workshop/2-clusters/openbao.tf)
+creates both after External Secrets Operator (ESO) is ready. For another
+backend, provide the same records through separately authorized stores.
 
-The agent connects to Harness with its own token. The account-level API
-key stays on the hub, and Git stores only the reference to the organisation key.
+| Mode | Default store | Record |
+|---|---|---|
+| `remote` | `ClusterSecretStore/fleet-secrets` restricted to `hga-hub-agent` | `remoteKey` points to `clusters/<spoke>` with `server`, `caData` and `token` |
+| `harness-key` | `SecretStore/hga-harness-key-<tenant>` in `hga-system` on the spoke | `harnessKey.remoteKey` must match `orgs/<tenant>/harness` with property `api_key` |
+
+Set `secretStore` and `secretStoreKind` for fleet connections, or
+`harnessKey.secretStore` and `harnessKey.secretStoreKind` for the controller
+key. Each of these modes renders only an ExternalSecret. Keep provider
+authentication, policies and TLS configuration with the store owner.
+
+The [spoke catalogue](../../fleet-registration/spoke-bootstrap/values.yaml)
+reads `tenant` and `harness_api_key_path` from the registered cluster. In the
+workshop, ESO writes `hga-system/harness-api-key-bu1` for the controller.
+This key still has BU1 organisation scope. The agent connects to Harness
+with its own token. The account-level key stays on the hub.
 
 ## How a workload destination is built
 

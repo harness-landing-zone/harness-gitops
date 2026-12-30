@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="878" viewBox="0 0 1120 878" role="img" aria-labelledby="title desc">
   <title id="title">Harness GitOps cluster and agent registration — Staging first</title>
-  <desc id="desc">Reuse or create Stage 1 identities. Hub Argo CD reads public Git and bootstraps Staging over its own Kubernetes connection. OpenBao runs only on the hub. Each spoke's External Secrets Operator uses a separate JWT role over TLS to read the BU1 key for its controller. Each controller registers an agent and supplies a distinct runtime token. Verify the hub and Staging in Kubernetes and Harness before opting into Prod, then check both spokes.</desc>
+  <desc id="desc">Reuse or create Stage 1 identities. Hub Argo CD reads public Git and bootstraps Staging over its own Kubernetes connection. OpenTofu installs and seeds OpenBao on the k3d hub before GitOps starts. Each spoke's External Secrets Operator uses a separate JWT role over TLS to read the BU1 key for its controller. Each controller registers an agent and supplies a distinct runtime token. Verify the hub and Staging in Kubernetes and Harness before opting into Prod, then check both spokes.</desc>
   <style>
     .panel { fill: #fff; stroke: #bdccda; stroke-width: 1.5 }
     .runtime { fill: #fff; stroke: #78ada7; stroke-width: 1.5 }
@@ -116,8 +116,8 @@
   <text x="45" y="805" fill="#fff">Create or reuse</text>
   <text x="45" y="829" fill="#fff">Harness identities.</text>
   <text x="254" y="778" font-weight="bold" fill="#fff">Bootstrap the hub</text>
-  <text x="254" y="805" fill="#fff">Sync public Git and</text>
-  <text x="254" y="829" fill="#fff">seed OpenBao.</text>
+  <text x="254" y="805" fill="#fff">Seed OpenBao, then</text>
+  <text x="254" y="829" fill="#fff">sync public Git.</text>
   <text x="464" y="778" font-weight="bold" fill="#fff">Register Staging</text>
   <text x="464" y="805" fill="#fff">Install ESO, controller,</text>
   <text x="464" y="829" fill="#fff">agent and Argo CD.</text>

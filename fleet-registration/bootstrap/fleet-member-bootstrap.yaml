@@ -61,7 +61,7 @@ spec:
               - name: applicationSets.external-secrets.selector.matchLabels.name
                 value: '{{ .name }}'
                 forceString: true
-              - name: applicationSets.org-key.selector.matchLabels.name
+              - name: applicationSets.harness-key.selector.matchLabels.name
                 value: '{{ .name }}'
                 forceString: true
               # Only BU1's two manual bootstrap Applications use the shared BU1 hub project.

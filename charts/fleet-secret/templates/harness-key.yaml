@@ -1,0 +1,33 @@
+{{- /* Uses External Secrets to deliver the organisation's Harness API key to the controller. */ -}}
+{{- if eq .Values.mode "harness-key" }}
+{{- include "fleet-secret.validateCommon" . }}
+{{- $tenant := required "tenant is required in harness-key mode" .Values.tenant }}
+{{- $remoteKey := required "harnessKey.remoteKey is required: set the member annotation harness_api_key_path" .Values.harnessKey.remoteKey }}
+{{- if ne $remoteKey (printf "orgs/%s/harness" $tenant) }}
+{{- fail "harnessKey.remoteKey must be orgs/<tenant>/harness for the registered tenant" }}
+{{- end }}
+{{- $storeKind := default "SecretStore" .Values.harnessKey.secretStoreKind }}
+{{- $storeName := default (printf "hga-harness-key-%s" $tenant) .Values.harnessKey.secretStore }}
+{{- $secret := printf "harness-api-key-%s" $tenant }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $secret | quote }}
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  refreshInterval: 1m
+  secretStoreRef:
+    kind: {{ $storeKind | quote }}
+    name: {{ $storeName | quote }}
+  target:
+    name: {{ $secret | quote }}
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: api_key
+      remoteRef:
+        key: {{ $remoteKey | quote }}
+        property: api_key
+{{- end }}

@@ -6,7 +6,7 @@
 #                           its admin connection in OpenBao on the hub at
 #                           clusters/<name> (server, caData, token)
 #   k3d.sh register         restore existing Staging and Prod spoke connections (after a
-#                           hub restart: dev-mode OpenBao starts empty)
+#                           hub restart: in-memory OpenBao starts empty)
 #   k3d.sh pin [cluster...] fix container IPs on network hga
 #   k3d.sh down <name...>   delete only the named workshop clusters on hga
 set +x
@@ -100,7 +100,7 @@ create_cluster() {
 # cluster-admin ServiceAccount argocd-manager and a long-lived token. The
 # connection goes into OpenBao at clusters/<spoke>. Fleet Members reads
 # fleet-registration/fleet-members/hga-hub-agent/cluster-members/<spoke>.yaml
-# and hub ESO creates the Argo CD cluster Secret through hub-openbao.
+# and hub ESO creates the Argo CD cluster Secret through fleet-secrets.
 register_spoke() {
   local name=$1 spoke=k3d-hga-$1 ready=false
   spoke_name "$name"
@@ -158,7 +158,7 @@ esac
 
 case "${1:-}" in
   preflight)
-    for bin in git tofu docker k3d kubectl helm jq ruby; do
+    for bin in git tofu docker k3d kubectl helm jq ruby openssl; do
       command -v "$bin" >/dev/null 2>&1 || { echo "missing required tool: $bin" >&2; exit 1; }
     done
     mem_gb=$(docker info --format '{{.MemTotal}}' | awk '{printf "%.1f", $1/1024/1024/1024}')
@@ -191,6 +191,7 @@ case "${1:-}" in
         check_cluster_network "hga-$name"
         "$workshop_dir/k3d-openbao.sh" spoke "$name"
         register_spoke "$name"
+        "$workshop_dir/k3d-openbao.sh" spoke-store "$name"
       fi
     done
     ;;

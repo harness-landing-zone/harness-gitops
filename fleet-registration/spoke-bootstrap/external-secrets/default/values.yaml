@@ -12,6 +12,3 @@ crds:
   createPushSecret: false
   annotations:
     argocd.argoproj.io/sync-options: Delete=false,Prune=false
-extraEnv:
-  - name: VAULT_TLS_SERVER_NAME
-    value: localhost

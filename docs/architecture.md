@@ -19,7 +19,7 @@ and installs the shared services. Platform starts with [Staging](../fleet-regist
 and checks two separate registrations.
 
 1. **Register the cluster with the hub.** Provisioning writes the Staging
-   connection to `clusters/spoke-staging` in hub OpenBao. [Fleet Members](../fleet-registration/bootstrap/fleet-members.yaml)
+   connection to `clusters/spoke-staging` in the fleet store. [Fleet Members](../fleet-registration/bootstrap/fleet-members.yaml)
    reads the member file. External Secrets Operator (ESO) on the hub creates the
    [cluster Secret](../charts/fleet-secret/templates/remote-cluster-secret.yaml)
    that gives Argo CD access to Staging.
@@ -94,18 +94,27 @@ implement that separation. Check inherited access before the
 
 Git records membership, chart settings and secret paths for review.
 The [hub controller](../workshop/2-clusters/hub.tf) uses the account key in
-`hga-system/harness-api-key-secret` to register the hub agent. [Hub ESO](../addons/control-plane/hub-cluster/openbao-store/store.yaml)
-reads the Kubernetes connections from hub OpenBao.
+`hga-system/harness-api-key-secret` to register the hub agent. Hub ESO reads
+cluster connections through `ClusterSecretStore/fleet-secrets`, which is
+restricted to `hga-hub-agent`.
+
+The [k3d workshop](../workshop/2-clusters/openbao.tf) installs OpenBao on the
+hub before GitOps starts. GitOps installs ESO and manages ExternalSecrets.
+OpenTofu waits for ESO on each cluster before creating the
+[hub store](../workshop/2-clusters/openbao/stores/hub-cluster-store.yaml.tpl)
+or [spoke store](../workshop/2-clusters/openbao/stores/spoke-jwt-store.yaml.tpl).
+Other environments can supply their own [stores and records](../charts/fleet-secret/README.md#how-the-harness-key-works).
 
 The [workshop script](../workshop/2-clusters/k3d-openbao.sh) seeds only
 `tenant_controller_tokens["bu1"]` from [Stage 1](../workshop/1-harness-setup/README.md)
-at `orgs/bu1/harness`, property `api_key`. Each [spoke store](../charts/fleet-secret/templates/org-key.yaml)
+at `orgs/bu1/harness`, property `api_key`. Each spoke store
 uses TLS and its own JWT role, `spoke-staging-bu1` or `spoke-prod-bu1`.
 At login, ESO sends its service-account JWT to hub OpenBao. OpenBao verifies
 the signature with the spoke's public keys and checks the issuer, subject
 and audience. Each spoke role can read the BU1 key but cannot read the
 separate cluster-admin connection records under `clusters/`.
-ESO writes `hga-system/harness-api-key-bu1` locally.
+The [Harness key ExternalSecret](../charts/fleet-secret/templates/harness-key.yaml)
+writes `hga-system/harness-api-key-bu1` locally.
 
 Sharing one [BU1 identity](../workshop/1-harness-setup/business-units.tf)
 avoids issuing a Harness API key per cluster. **Isolation is partial.**
@@ -118,7 +127,7 @@ trusted Git revision can affect every registered cluster.
 
 - Each spoke adds a controller, ESO, Argo CD and an agent to monitor and
   upgrade. The hub needs access to every spoke API. Each spoke needs access
-  to hub OpenBao for key refresh.
+  to its key backend for refresh. In k3d this is OpenBao on the hub.
 - Removing a member file leaves the registration in place. Deleting its
   ExternalSecret can remove hub access. [Offboard the agent](../workshop/README.md#teardown)
   while its controller and credentials are available.
@@ -131,8 +140,8 @@ trusted Git revision can affect every registered cluster.
 ## Workshop limits and evidence
 
 These manifests describe a k3d lab. Prod is a second test cluster.
-[Development OpenBao](../addons/defaults/openbao/values.yaml) loses data
-and trust configuration on restart, requiring [manual recovery](../workshop/2-clusters/README.md#after-an-openbao-restart).
+[In-memory OpenBao](../workshop/2-clusters/openbao/values.yaml) loses records
+and authentication policies on restart, requiring [manual recovery](../workshop/2-clusters/README.md#after-an-openbao-restart).
 The lab uses long-lived cluster-admin tokens. Production use would require
 a durable store, tested recovery and a review of access and credential rotation.
 
@@ -141,7 +150,7 @@ still need [live verification](../workshop/README.md#fresh-test-checklist).
 
 ## Chart versions
 
-The workshop keeps its Helm charts in [charts/](../charts/). [OpenTofu](../workshop/2-clusters/hub.tf)
+The GitOps charts live in [charts/](../charts/). [OpenTofu](../workshop/2-clusters/hub.tf)
 installs the hub controller, account agent and bootstrap chart from the
 local checkout. Hub Argo CD reads the [hub add-ons](../addons/bootstrap/addons.yaml)
 and [spoke catalogue](../fleet-registration/spoke-bootstrap/values.yaml)
@@ -152,7 +161,7 @@ from the configured public Git revision. Use the same revision in both places.
 | `charts/harness-gitops-agent-controller` | `0.1.1` | Hub and spokes |
 | `charts/gitops-helm` | `1.3.0` | Hub and spokes |
 | `charts/external-secrets` | `2.15.0` | Hub and spokes |
-| `charts/openbao` | `0.30.8` (OpenBao `2.7.3`) | Hub only |
+| `workshop/2-clusters/openbao/chart` | `0.30.8` (OpenBao `2.7.3`) | k3d hub via OpenTofu |
 
 [Package sources and checksums](../charts/VENDORED-ADDONS) record the
 upstream versions. Bootstrap needs no public Helm index. The clusters
@@ -167,7 +176,7 @@ The [GitOps chart values](../charts/gitops-helm/values.yaml) override the
 |---|---|---|
 | `hub-bootstrap` | `0.1.0` | Root ApplicationSet |
 | `application-sets` | `0.2.0` | Hub, spoke and team catalogues |
-| `fleet-secret` | `0.3.0` | Cluster registration, organisation key, repository and workload destination |
+| `fleet-secret` | `0.4.0` | Cluster registration, Harness key, repository and workload destination |
 | `agent-onboarding` | `0.1.1` | Spoke agent and locked default project |
 | `gitops-agents-config` | `0.1.0` | Hub business-unit projects and mappings |
 | `teams-bootstrap` | `0.3.0` | Team namespaces, deployers, projects and mappings |

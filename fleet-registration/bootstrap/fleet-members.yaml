@@ -58,7 +58,8 @@ spec:
               - name: mode
                 value: remote
               - name: secretStore
-                value: hub-openbao
+                value: '{{ default "fleet-secrets" (index .metadata.annotations "secret_store") }}'
+                forceString: true
               - name: cluster.name
                 value: '{{ trimSuffix ".yaml" .path.filename }}'
                 forceString: true

@@ -1,4 +1,4 @@
-# Install the local controller and account agent charts before the hub bootstrap.
+# Install the controller and account agent after the workshop seeds OpenBao.
 locals {
   setup                = one(data.terraform_remote_state.setup[*].outputs)
   env                  = try(local.setup.environment_id, "")
@@ -25,7 +25,7 @@ resource "helm_release" "controller" {
   wait             = true
   values           = [file("${local.hub_dir}/controller.yaml")]
 
-  depends_on = [terraform_data.hub_cluster]
+  depends_on = [terraform_data.openbao_init]
 }
 
 resource "helm_release" "agent" {
@@ -119,6 +119,7 @@ resource "helm_release" "hub_bootstrap" {
         annotations = {
           repo_url           = local.repo_url
           repo_revision      = local.revision
+          secret_store       = local.secret_store
           harness_account_id = data.harness_platform_current_account.this[0].account_id
           gitops_server_host = local.gitops_server_host
           agent_http_target  = local.agent_http_target
@@ -143,27 +144,4 @@ resource "helm_release" "hub_bootstrap" {
   }]
 
   depends_on = [terraform_data.bootstrap_crds]
-}
-
-resource "terraform_data" "hub_openbao" {
-  count = local.is_hub ? 1 : 0
-  triggers_replace = [
-    terraform_data.hub_cluster[0].id,
-    local.repo_url,
-    local.revision,
-    local.stage1_state_path,
-    filesha256("${path.module}/k3d-openbao.sh"),
-  ]
-
-  provisioner "local-exec" {
-    command     = "./k3d-openbao.sh hub && ./k3d-openbao.sh seed \"$HGA_STAGE1_STATE_PATH\""
-    working_dir = path.module
-    environment = { HGA_STAGE1_STATE_PATH = local.stage1_state_path }
-  }
-
-  lifecycle {
-    replace_triggered_by = [helm_release.hub_bootstrap]
-  }
-
-  depends_on = [helm_release.hub_bootstrap]
 }

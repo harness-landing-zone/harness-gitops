@@ -2,7 +2,7 @@
 
 The platform team uses this Helm chart to decide which components each
 cluster receives. A catalogue lists the components and the cluster labels
-that select them. For example, the hub can install OpenBao for the fleet
+that select them. For example, the hub installs External Secrets Operator
 while each spoke gets its own GitOps agent.
 
 Helm renders one **ApplicationSet** per enabled catalogue entry. Fleet
@@ -16,7 +16,7 @@ and where.
 | File | What it controls |
 | --- | --- |
 | [Chart defaults](values.yaml) | Shared settings for naming, Git sources, projects and sync policies. |
-| [Hub add-ons](../../addons/bootstrap/addons.yaml) | Selects the hub for External Secrets, OpenBao, agent upgrades and [per-agent project configuration](../gitops-agents-config/README.md). |
+| [Hub add-ons](../../addons/bootstrap/addons.yaml) | Selects the hub for External Secrets, agent upgrades and [per-agent project configuration](../gitops-agents-config/README.md). |
 | [Spoke catalogue](../../fleet-registration/spoke-bootstrap/values.yaml) | Which controllers, agents, credentials and workload permissions each spoke receives. |
 | [Spoke bootstrap](../../fleet-registration/bootstrap/fleet-member-bootstrap.yaml) | Supplies the spoke name, Git revision and project, and restricts each selector to its own spoke. |
 | [Helm template](templates/application-sets.yaml) | Converts each enabled entry into an ApplicationSet with a generator and an Application template. |

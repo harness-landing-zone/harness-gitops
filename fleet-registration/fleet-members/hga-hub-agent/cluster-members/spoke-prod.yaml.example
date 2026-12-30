@@ -1,4 +1,4 @@
-# The connection entry is written to hub OpenBao by cluster provisioning.
+# Provisioning writes this connection to the fleet secret store.
 remoteKey: clusters/spoke-prod
 tenant: bu1
 environment: prod

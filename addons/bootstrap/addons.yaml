@@ -2,8 +2,9 @@
 # charts/application-sets.
 # Every Application it generates gets the label group: addons.
 #
-# Hub labels enable External Secrets and OpenBao. The account agent uses
-# the registered hub identity and a manual sync for upgrades.
+# Hub labels enable External Secrets. The secret backend (AWS SM, GCP SM,
+# Vault, or OpenBao in the local k3d lab) is provisioned outside core GitOps.
+# The account agent uses the registered hub identity and a manual sync for upgrades.
 # Spoke ESO is installed by the spoke bootstrap catalogue.
 #
 # Harness indexes an Application's labels only when it is created, and
@@ -19,7 +20,7 @@ addonValueFiles:
 applicationSets:
 
   # Install External Secrets Operator on the hub so it can sync spoke
-  # connection details from OpenBao into Argo CD cluster Secrets.
+  # connection details from the configured secret store into Argo CD cluster Secrets.
   external-secrets:
     selector:
       matchLabels:
@@ -36,31 +37,6 @@ applicationSets:
       - ServerSideApply=true
     path: charts/external-secrets
     releaseName: external-secrets
-    valuesObject:
-      extraEnv:
-        - name: VAULT_TLS_SERVER_NAME
-          value: localhost
-
-  # In-memory OpenBao for local k3d. The workshop configures its generated CA
-  # and Kubernetes auth before the hub-openbao store can read cluster connections.
-  openbao:
-    selector:
-      matchLabels:
-        fleet_member: hub-cluster
-        enable_openbao: "true"
-      matchExpressions:
-        - {key: addons, operator: NotIn, values: [self]}
-    name: '{{ .name }}-openbao'
-    destination:
-      namespace: openbao
-    syncOptions:
-      - CreateNamespace=true
-      - ServerSideApply=true
-    path: charts/openbao
-    releaseName: openbao
-    additionalSources:
-      # Read the store and its service account from the selected hub's folder.
-      - path: 'addons/control-plane/{{ .name }}/openbao-store'
 
   # Manage this hub's existing account agent and Argo CD after the initial Helm install.
   # Keep the original release identity. Platform reviews each upgrade and leaves pruning off.

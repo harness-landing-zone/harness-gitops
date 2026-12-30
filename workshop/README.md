@@ -12,7 +12,7 @@ Both spokes use the Harness organization **Business Unit 1** (identifier `bu1`).
   account with GitOps enabled. The hub receives cluster-admin access to each
   workshop spoke. The name Prod is only a workshop label.
 - Install Git, Bash, a [currently supported stable OpenTofu release](https://opentofu.org/docs/intro/install/),
-  Docker, k3d, kubectl 1.33 or newer, Helm, jq and Ruby with OpenSSL.
+  Docker, k3d, kubectl 1.33 or newer, Helm, jq, the OpenSSL CLI and Ruby with OpenSSL.
   The scripts rely on the [1.33 fix for label selectors](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.33.md)
   in `kubectl wait --for=create`.
   Run commands from the repository root in the same Bash
@@ -57,8 +57,8 @@ settings, then pin the hub to the commit containing those settings.
 1. [Stage 1 · Harness identities](1-harness-setup/README.md) creates or reuses
    the account and BU1 controller identities.
 2. [Stage 2 · Hub and Staging](2-clusters/README.md) sets up the local
-   network, hub and secret store, then adds Staging. Stop at each check
-   until it passes.
+   network and provisions OpenBao on the hub before GitOps starts. It waits
+   for ESO and the fleet store before you add Staging.
 3. After Staging agent verification, you can follow the optional
    [DevEx rollout](../devex-team/README.md#roll-out-staging) for Hello.
    To test a second spoke, enable Prod below and repeat the spoke checks.
@@ -87,8 +87,8 @@ row, with the Git commit, workspace, context and non-secret observations.
 
 | Check | Expected evidence |
 |---|---|
-| Hub | Account agent healthy in Kubernetes and connected in Harness. Bootstrap and add-ons synced at the intended revisions. `hub-openbao` Ready. |
-| Staging | Hub cluster Secret present, four infrastructure Applications synced, two manual bootstrap Applications visible, org key ready, `spoke_staging` healthy and connected in BU1. |
+| Hub | Account agent healthy in Kubernetes and connected in Harness. Bootstrap and add-ons synced at the intended revisions. OpenTofu-managed OpenBao and `ClusterSecretStore/fleet-secrets` Ready. |
+| Staging | Hub cluster Secret present, four infrastructure Applications synced, two manual bootstrap Applications visible, Harness key ready, `spoke_staging` healthy and connected in BU1. |
 | Isolation | Separate controller and runtime namespaces. No controller API key in `workload-agent`. The runtime cannot create cluster role bindings. |
 | Optional Prod | Without activation, no Prod member Application. After activation, independent cluster Secret and runtime token, both agents healthy. |
 | Recovery | After a planned restart in the disposable lab, [restore OpenBao](2-clusters/README.md#after-an-openbao-restart) and repeat the checks. |
@@ -207,7 +207,8 @@ kubectl --context k3d-hga-hub -n hga-hub-agent delete \
 ```
 
 Confirm the mappings and account agent are gone in Harness before destroying
-the hub.
+the hub. OpenTofu uninstalls the OpenBao Helm release before removing the
+k3d hub. Deleting the lab clusters removes the workshop TLS material and stores.
 
 ```bash
 tofu -chdir=workshop/2-clusters workspace select hub &&
