@@ -1,7 +1,7 @@
 Upstream Helm packages and SHA-256 digests from the official Helm indices.
 The workshop and Argo CD render the extracted charts from Git.
 
-OpenBao 0.30.8
+OpenBao 0.30.8 (local k3d lab only, vendored at workshop/2-clusters/openbao/chart)
   Package https://github.com/openbao/openbao-helm/releases/download/openbao-0.30.8/openbao-0.30.8.tgz
   Index https://openbao.github.io/openbao-helm/index.yaml
   SHA-256 a1a202d6300de36b3be9d924d52ba7dd24c6a1c7cd5b660b9bbda975f725f02b

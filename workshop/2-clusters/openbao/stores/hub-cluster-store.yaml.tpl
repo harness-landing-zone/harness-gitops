@@ -1,19 +1,21 @@
+# Local k3d ClusterSecretStore for the hub Argo CD namespace.
+# In production, replace this with an AWS Secrets Manager, GCP Secret Manager,
+# or Vault ClusterSecretStore named `fleet-secrets`.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: hub-eso-openbao
-  namespace: hga-hub-agent
+  namespace: __HUB_NAMESPACE__
 automountServiceAccountToken: false
 ---
 apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
-  name: hub-openbao
-  annotations:
-    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+  name: __STORE_NAME__
 spec:
   conditions:
-    - namespaces: [hga-hub-agent]
+    - namespaces:
+        - __HUB_NAMESPACE__
   provider:
     vault:
       server: https://openbao.openbao.svc:8200
@@ -27,8 +29,9 @@ spec:
       auth:
         kubernetes:
           mountPath: hub-eso
-          role: hub-secret-store
+          role: __ROLE__
           serviceAccountRef:
             name: hub-eso-openbao
-            namespace: hga-hub-agent
-            audiences: [hub-eso]
+            namespace: __HUB_NAMESPACE__
+            audiences:
+              - hub-eso

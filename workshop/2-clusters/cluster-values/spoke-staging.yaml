@@ -1,5 +1,14 @@
 # OpenTofu workspace spoke-staging, k3d cluster hga-spoke-staging.
 role: spoke
-# The tenant's Harness org (a tenant can be a business unit). Its role hga_controller_<bu> comes from
-# ../1-harness-setup.
+
+# Where this cluster's GitOps agent runs:
+#   spoke  - Push hga-controller, ESO, and Argo CD + agent to this spoke (default)
+#   hub    - Keep controllers and agent on the hub; spoke stays thin (no spoke OpenBao JWT)
+agent_placement: spoke
+
+# The tenant's Harness org (seeded from Stage 1 tenant_controller_tokens).
 bu: bu1
+
+# Wait for hub Argo CD to install spoke ESO CRDs and apply the local OpenBao
+# SecretStore automatically during `tofu apply` (only used when agent_placement=spoke).
+wait_for_eso_store: true

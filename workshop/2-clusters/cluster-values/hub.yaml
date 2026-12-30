@@ -1,6 +1,14 @@
-# The hub: workspace hub. Made by k3d.sh hub; hub.tf installs the controller
-# and the hub agent.
+# OpenTofu workspace hub, k3d cluster hga-hub.
+# The hub always runs an account-level Harness GitOps agent in hga-hub-agent.
+# Secondary/tenant agents can either be pushed to spokes (agent_placement: spoke)
+# or run in restricted namespaces on this hub (agent_placement: hub).
 role: hub
-# The branch the hub's root ApplicationSet follows (rootAppSet.targetRevision
-# and the hub cluster Secret's repo_revision annotation).
-revision: feat/ra-architecture
+
+# Harness API key ownership for hga-controller:
+#   central  - PE owns keys in hga-system (default)
+#   agent    - Each agent namespace owns its own key (@agent)
+api_key_ownership: central
+
+# Branch or commit the hub's root ApplicationSet follows.
+revision: main
+repo_url: https://github.com/harness-landing-zone/harness-gitops.git

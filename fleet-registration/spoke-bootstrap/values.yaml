@@ -87,7 +87,7 @@ applicationSets:
               value: '{{ .metadata.annotations.harness_account_id }}'
               forceString: true
             - name: agent.apiKeySecretRef
-              value: 'harness-api-key-{{ .metadata.labels.tenant }}'
+              value: 'harness-api-key-{{ replace "_" "-" .metadata.labels.tenant }}'
               forceString: true
             - name: agent.tokenSecretRef
               value: '{{ .runtimeName }}-token'
@@ -112,11 +112,10 @@ applicationSets:
           valueFiles:
             - '$values/fleet-registration/spoke-bootstrap/external-secrets/default/values.yaml'
 
-  # Sync the organisation API key from OpenBao for the registration controller.
+  # Sync the organisation API key from the configured secret store for the local controller.
   # Each registered agent connects to Harness with its own token.
   org-key:
     name: '{{ .name }}-org-key'
-    gitFiles: 'fleet-registration/spoke-bootstrap/external-secrets/resources/{{ .name }}.yaml'
     selector:
       matchLabels:
         fleet_member: spoke
@@ -139,8 +138,6 @@ applicationSets:
             tenant: '{{ .metadata.labels.tenant }}'
             orgKey:
               remoteKey: '{{ .metadata.annotations.harness_api_key_path }}'
-              server: '{{ .openbao.server }}'
-              caConfigMap: '{{ .openbao.caConfigMap }}'
 
   # Platform reviews the DevEx teams-bootstrap/<cluster-key>.yaml file.
   # One sync creates namespaces, deployers, AppProjects, mappings and the spoke connection.

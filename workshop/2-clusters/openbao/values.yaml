@@ -1,0 +1,71 @@
+# Local k3d only. Standalone in-memory OpenBao with a locally generated TLS
+# certificate whose SANs cover both hub (openbao.openbao.svc) and spoke
+# (k3d-hga-hub-server-0) endpoints, eliminating VAULT_TLS_SERVER_NAME hacks
+# in External Secrets Operator.
+global:
+  tlsDisable: false
+
+injector:
+  enabled: false
+
+server:
+  dev:
+    enabled: false
+
+  dataStorage:
+    enabled: false
+
+  standalone:
+    enabled: true
+    config: |
+      ui = true
+
+      listener "tcp" {
+        address         = "[::]:8200"
+        cluster_address = "[::]:8201"
+        tls_cert_file   = "/openbao/tls/tls.crt"
+        tls_key_file    = "/openbao/tls/tls.key"
+      }
+
+      storage "inmem" {}
+
+  extraEnvironmentVars:
+    BAO_CACERT: /openbao/tls/ca.crt
+
+  volumes:
+    - name: openbao-tls
+      secret:
+        secretName: openbao-tls
+        defaultMode: 420
+
+  volumeMounts:
+    - name: openbao-tls
+      mountPath: /openbao/tls
+      readOnly: true
+
+  readinessProbe:
+    enabled: true
+    path: /v1/sys/health
+
+  service:
+    type: ClusterIP
+
+  networkPolicy:
+    enabled: true
+    ingress:
+      - from:
+          - podSelector: {}
+        ports:
+          - port: 8200
+            protocol: TCP
+      - from:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: external-secrets
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: external-secrets
+                app.kubernetes.io/instance: external-secrets
+        ports:
+          - port: 8200
+            protocol: TCP

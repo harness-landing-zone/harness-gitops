@@ -55,16 +55,18 @@ tofu -chdir=workshop/2-clusters workspace select hub &&
   tofu -chdir=workshop/2-clusters apply
 ```
 
-[hub.tf](hub.tf) installs the controller, the account agent with Argo CD and
-the hub bootstrap resources. The workshop configures the CA and Kubernetes
-authentication for the `hub-secret-store` role at `hub-eso`. If the apply
-[reports a timeout](#if-hub-bootstrap-times-out), diagnose it before continuing.
+[hub.tf](hub.tf) installs local OpenBao first (standalone in-memory with a
+locally generated SAN TLS certificate), seeds all Stage 1 tenant controller keys
+at `orgs/<tenant>/harness`, then installs the controller, the account-level
+GitOps agent with Argo CD, and the hub bootstrap resources. Once hub External
+Secrets Operator installs its CRDs, `k3d-openbao.sh hub-store` creates the
+`fleet-secrets` `ClusterSecretStore`. OpenBao lives strictly inside
+`workshop/2-clusters/openbao/` as a local k3d stand-in for AWS Secrets Manager,
+GCP Secret Manager, or Vault.
 
-The seed step writes only the BU1 key to `orgs/bu1/harness` as `api_key`.
-A matching value is safe to reuse. Seeding stops if the Stage 1 entry is
-missing, empty or of the wrong type. It also refuses to overwrite a different
-key in OpenBao. Check the account and state path before retrying. Keep key
-values out of logs.
+Seeding stops if Stage 1 `tenant_controller_tokens` is missing, empty, or of the
+wrong type, and refuses to overwrite a different existing key in OpenBao. Check
+the account and state path before retrying. Keep key values out of logs.
 
 ### Check readiness before Staging
 
@@ -78,14 +80,14 @@ kubectl --context "$hub" -n external-secrets wait --for=condition=Available \
   deployment -l app.kubernetes.io/name=external-secrets --timeout=5m
 kubectl --context "$hub" -n openbao wait --for=condition=Ready pod/openbao-0 --timeout=5m
 kubectl --context "$hub" wait --for=condition=Ready \
-  clustersecretstore/hub-openbao --timeout=5m
+  clustersecretstore/fleet-secrets --timeout=5m
 ```
 
 Proceed only after the hub apply succeeds, all waits pass and Harness shows
 `hga_test_hub` connected at account scope. Check that `fleet-bootstrap`,
-`addons-hub-cluster`, `fleet-registration`, `hub-cluster-external-secrets`
-and `hub-cluster-openbao` are Synced at the intended Git revision.
-`member-spoke-staging` can wait for the connection until Staging exists.
+`addons-hub-cluster`, `fleet-registration` and `hub-cluster-external-secrets`
+are Synced at the intended Git revision. `member-spoke-staging` can wait for
+the connection until Staging exists.
 
 ### Review the hub agent and project access
 
@@ -134,10 +136,10 @@ kubectl --context k3d-hga-hub -n hga-hub-agent get applications \
   after the Argo CD repo-server initially refused a connection. Check the
   current sync status before acting on an old error.
 - **Add-on TLS failure.** A separate certificate error fetching public Helm
-  indexes prevented ESO and OpenBao from being created. A synced root alone
-  cannot confirm the add-ons are running. If Argo CD still requests an
-  index, verify the pushed revision and look for `charts/external-secrets`
-  and `charts/openbao` in the source paths. Keep TLS verification enabled.
+  indexes prevented ESO from being created. A synced root alone cannot confirm
+  the add-ons are running. If Argo CD still requests an index, verify the pushed
+  revision and look for `charts/external-secrets` in the source paths. Keep TLS
+  verification enabled.
 
 ## Add and verify a spoke
 
@@ -152,9 +154,12 @@ tofu -chdir=workshop/2-clusters workspace select -or-create "$spoke" &&
   tofu -chdir=workshop/2-clusters apply
 ```
 
-The [workshop script](k3d-openbao.sh) sets up the CA, private TLS endpoint
-and JWT role before writing the spoke connection at `clusters/$spoke`.
-Keep port 30200 on the local Docker bridge.
+For `agent_placement: spoke` clusters, [k3d-openbao.sh](k3d-openbao.sh) sets up
+the CA, private TLS endpoint (NodePort `30200` on the local Docker bridge), JWT
+role, and spoke `SecretStore` (`wait_for_eso_store: true`), then writes the
+spoke connection at `clusters/$spoke`. For `agent_placement: hub` clusters,
+spoke OpenBao JWT setup is skipped and only `clusters/$spoke` is stored on the
+hub.
 
 Check the hub first. If a resource has not appeared yet, check the parent
 Application and its revision, then retry. A successful ApplicationSet with no
@@ -225,8 +230,9 @@ the following from the repository root.
 ```bash
 (
   cd workshop/2-clusters &&
-    ./k3d-openbao.sh hub &&
+    ./k3d-openbao.sh init &&
     ./k3d-openbao.sh seed "${TF_VAR_stage1_state_path:-../1-harness-setup/terraform.tfstate}" &&
+    ./k3d-openbao.sh hub-store hga-hub-agent fleet-secrets &&
     ./k3d.sh register
 )
 ```

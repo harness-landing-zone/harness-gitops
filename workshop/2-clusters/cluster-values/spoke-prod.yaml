@@ -1,5 +1,12 @@
 # OpenTofu workspace spoke-prod, k3d cluster hga-spoke-prod.
 role: spoke
-# The tenant's Harness org (a tenant can be a business unit). Its role hga_controller_<bu> comes from
-# ../1-harness-setup.
+
+# Where this cluster's GitOps agent runs: spoke | hub
+agent_placement: spoke
+
+# The tenant's Harness org (seeded from Stage 1 tenant_controller_tokens).
 bu: bu1
+
+# Keep false until spoke-prod.yaml is activated in Git; set true or run
+# `./k3d-openbao.sh spoke-store spoke-prod bu1` once hub Argo CD installs spoke ESO.
+wait_for_eso_store: false
