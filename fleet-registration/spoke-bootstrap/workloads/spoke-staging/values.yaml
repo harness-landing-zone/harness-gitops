@@ -7,5 +7,6 @@ devex:
   # The entry ApplicationSet reads workloads-appset.yaml from this directory.
   repository:
     url: https://github.com/harness-landing-zone/harness-gitops.git
-    revision: feat/ra-architecture
+    # Argo CD requires the same revision for charts and values from one repository.
+    revision: main
     path: devex-team/bootstrap

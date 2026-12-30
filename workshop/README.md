@@ -48,9 +48,10 @@ before running Stage 2.
    permits only that repository. Leaving DevEx on the original URL prevents
    Teams Bootstrap from using its team list.
 
-Pinning the hub alone leaves DevEx on its configured revision. For immutable
-inputs, publish the DevEx content first, reference that commit in the spoke
-settings, then pin the hub to the commit containing those settings.
+Use the same branch for the hub and DevEx when they share a repository.
+Teams Bootstrap and the workload catalogue load Helm values from that
+repository alongside the charts. Argo CD rejects the render if the two
+revisions resolve to different commits, even when the files are identical.
 
 ## Run in order
 

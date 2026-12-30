@@ -58,7 +58,7 @@ For a fork, replace both `repoURL` and `revision` below with the values in the
 ```sh
 helm template devex-workloads charts/application-sets \
   -f devex-team/bootstrap/workloads/staging-cluster.yaml \
-  --set-string group=staging-cluster,revision=feat/ra-architecture \
+  --set-string group=staging-cluster,revision=main \
   --set-string repoURL=https://github.com/harness-landing-zone/harness-gitops.git
 kubectl kustomize devex-team/apps/team-a/staging
 ```
