@@ -5,6 +5,7 @@
 #   4. Hub ESO ClusterSecretStore (fleet-secrets) pointing at local OpenBao
 locals {
   setup                = one(data.terraform_remote_state.setup[*].outputs)
+  account_id           = try(local.setup.account_id, "")
   api_key_ownership    = try(local.values.api_key_ownership, "central")
   hub_namespace        = "hga-hub-agent"
   hub_project          = "platform-admin"
@@ -124,7 +125,7 @@ resource "helm_release" "agent" {
         gitopsServerHost = local.gitops_server_host
         configMap        = { http = { agentHttpTarget = local.agent_http_target } }
         identity = {
-          accountIdentifier = data.harness_platform_current_account.this[0].account_id
+          accountIdentifier = local.account_id
           agentIdentifier   = local.agent_id
         }
       }
@@ -192,7 +193,7 @@ resource "helm_release" "hub_bootstrap" {
           repo_url           = local.repo_url
           repo_revision      = local.revision
           secret_store       = local.secret_store
-          harness_account_id = data.harness_platform_current_account.this[0].account_id
+          harness_account_id = local.account_id
           gitops_server_host = local.gitops_server_host
           agent_http_target  = local.agent_http_target
         }

@@ -10,5 +10,5 @@ role: hub
 api_key_ownership: central
 
 # Branch or commit the hub's root ApplicationSet follows.
-revision: main
+revision: feat/ra-simplify
 repo_url: https://github.com/harness-landing-zone/harness-gitops.git

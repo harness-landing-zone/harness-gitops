@@ -105,9 +105,8 @@ the agent is connected and the Platform mapping is Ready. The example
 uses the default `test` environment. If you chose another environment,
 update `agentRef.name` to match the installed account agent.
 
-Create or verify the `bu1gitopsadmin` Harness project in `bu1` before
-syncing the configuration Application. Stage 1 creates only the two team
-projects by default. Review the [configuration chart](../../charts/gitops-agents-config/README.md),
+Stage 1 creates the `bu1gitopsadmin` Harness project in `bu1` alongside the
+team projects. Review the [configuration chart](../../charts/gitops-agents-config/README.md),
 sync without pruning and check that the BU1 mapping reports `Ready=True`.
 For spokes registered with `tenant: bu1`, [Fleet Member Bootstrap](../../fleet-registration/bootstrap/fleet-member-bootstrap.yaml)
 assigns Teams Bootstrap and DevEx Bootstrap to the hub's `bu1-admin` AppProject.

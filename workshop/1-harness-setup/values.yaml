@@ -1,0 +1,31 @@
+# Inputs for Stage 1 (Harness organizations, projects, and controller identities).
+# Override with `-var values_file=my-values.yaml` or edit directly for a fork.
+
+# Names the hub agent (hga-<environment>-hub). Lowercase letters and digits only.
+environment: test
+
+# Harness SaaS endpoints consumed by Stage 2.
+gitops_server_host: https://app.harness.io/prod1/gitops
+agent_http_target: https://app.harness.io/gitops
+
+platform:
+  org:
+    id: gitops_reference
+    name: GitOps Reference Architecture
+  project:
+    id: gitops_admin
+    name: GitOps Admin
+  # Account-scoped controller role, service account, API key, and token ID.
+  # Change this if running multiple isolated labs in the same Harness account.
+  controller_id: hga_controller
+
+# Business unit organizations and team projects.
+# Match org IDs to `tenant` in fleet-registration/ and `bu` in workshop/2-clusters/cluster-values/,
+# and project IDs to `harnessProjectId` in devex-team/bootstrap/teams-bootstrap/.
+business_units:
+  bu1:
+    name: Business Unit 1
+    projects:
+      bu1gitopsadmin: BU1 GitOps Admin
+      team_a: Team A
+      team_b: Team B

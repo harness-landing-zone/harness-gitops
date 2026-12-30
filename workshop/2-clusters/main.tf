@@ -32,6 +32,10 @@ resource "terraform_data" "values" {
       error_message = "Set api_key_ownership in cluster-values/hub.yaml to 'central' (hga-system) or 'agent' (@agent)."
     }
     precondition {
+      condition     = !local.is_hub || local.account_id != ""
+      error_message = "Stage 1 state must expose output 'account_id'. Re-apply workshop/1-harness-setup first."
+    }
+    precondition {
       condition     = !local.is_hub || can(regex("^[a-z0-9]+$", local.env))
       error_message = "The Stage 1 environment_id must be lowercase letters and digits."
     }
@@ -116,8 +120,4 @@ data "terraform_remote_state" "setup" {
   config = {
     path = local.stage1_state_path
   }
-}
-
-data "harness_platform_current_account" "this" {
-  count = local.is_hub ? 1 : 0
 }

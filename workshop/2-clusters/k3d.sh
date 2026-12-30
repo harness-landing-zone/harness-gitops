@@ -242,7 +242,7 @@ case "${1:-}" in
         [[ -n $cluster ]] && names+=("${cluster#hga-}")
       done < <(k3d_clusters hga-spoke-)
     fi
-    for name in "${names[@]}"; do
+    for name in ${names[@]+"${names[@]}"}; do
       spoke_name "$name"
       check_cluster_network hga-hub
       check_cluster_network "hga-$name"

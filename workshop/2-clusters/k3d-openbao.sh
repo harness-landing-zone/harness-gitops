@@ -21,6 +21,8 @@ workshop_dir=$(cd "$(dirname "$0")" && pwd)
 stores_dir="$workshop_dir/openbao/stores"
 export KUBECONFIG="$HOME/.kube/config"
 hub_context=${HUB_CONTEXT:-k3d-hga-hub}
+hub_eso_ns=${HUB_ESO_NAMESPACE:-external-secrets}
+spoke_eso_ns=${SPOKE_ESO_NAMESPACE:-hga-system}
 hub_bao_mount=hub-eso
 hub_store_default=fleet-secrets
 wait_timeout=${OPENBAO_WAIT_TIMEOUT:-300}
@@ -79,17 +81,104 @@ in_bao() {
 }
 bao() { in_bao bao "$@"; }
 
-wait_for_hub() {
-  local deadline=$1 description=$2 remaining
-  shift 2
+wait_for_ctx() {
+  local ctx=$1 deadline=$2 description=$3 remaining
+  shift 3
   remaining=$((deadline - SECONDS))
   if ((remaining > 0)); then
     printf 'Waiting up to %ss for %s.\n' "$remaining" "$description"
-    if kubectl --context "$hub_context" --request-timeout="${remaining}s" wait --timeout="${remaining}s" "$@" >/dev/null 2>&1; then
+    if kubectl --context "$ctx" --request-timeout="${remaining}s" wait --timeout="${remaining}s" "$@" >/dev/null 2>&1; then
       return
     fi
   fi
   fail "OpenBao setup timed out while waiting for $description."
+}
+
+wait_for_hub() {
+  wait_for_ctx "$hub_context" "$@"
+}
+
+# Wait for an ESO installation's CRD, all three deployments, webhook EndpointSlice,
+# and validating webhook CA bundle before applying any ClusterSecretStore/SecretStore.
+wait_for_eso() {
+  local ctx=$1 eso_ns=$2 crd_name=$3 deadline=$4
+  local dep remaining ready
+
+  wait_for_ctx "$ctx" "$deadline" "CRD $crd_name on $ctx to be created" \
+    --for=create "crd/$crd_name"
+  wait_for_ctx "$ctx" "$deadline" "CRD $crd_name on $ctx to be Established" \
+    --for=condition=Established "crd/$crd_name"
+
+  for dep in external-secrets external-secrets-cert-controller external-secrets-webhook; do
+    wait_for_ctx "$ctx" "$deadline" "deployment $eso_ns/$dep on $ctx to be created" \
+      -n "$eso_ns" --for=create "deployment/$dep"
+    wait_for_ctx "$ctx" "$deadline" "deployment $eso_ns/$dep on $ctx to be Available" \
+      -n "$eso_ns" --for=condition=Available "deployment/$dep"
+  done
+
+  wait_for_ctx "$ctx" "$deadline" "EndpointSlice for $eso_ns/external-secrets-webhook on $ctx to be created" \
+    -n "$eso_ns" --for=create endpointslices.discovery.k8s.io -l kubernetes.io/service-name=external-secrets-webhook
+
+  printf 'Waiting for a Ready endpoint on %s/external-secrets-webhook (%s).\n' "$eso_ns" "$ctx"
+  ready=false
+  while ((SECONDS < deadline)); do
+    if kubectl --context "$ctx" --request-timeout=25s -n "$eso_ns" \
+      get endpointslices.discovery.k8s.io -l kubernetes.io/service-name=external-secrets-webhook -o json 2>/dev/null |
+      jq -e 'any(.items[].endpoints[]?; .conditions.ready == true and ((.addresses // []) | length > 0))' >/dev/null 2>&1; then
+      ready=true
+      break
+    fi
+    sleep 2
+  done
+  $ready || fail "Timed out waiting for a Ready EndpointSlice on $eso_ns/external-secrets-webhook ($ctx)."
+
+  # Wait for cert-controller to populate the validating webhook CA bundle when the webhook exists.
+  if kubectl --context "$ctx" --request-timeout=25s get validatingwebhookconfiguration secretstore-validate >/dev/null 2>&1; then
+    ready=false
+    while ((SECONDS < deadline)); do
+      if kubectl --context "$ctx" --request-timeout=25s get validatingwebhookconfiguration secretstore-validate -o json 2>/dev/null |
+        jq -e '(.webhooks // []) | length > 0 and all(.[]; (.clientConfig.caBundle // "" | length) > 0)' >/dev/null 2>&1; then
+        ready=true
+        break
+      fi
+      sleep 1
+    done
+    $ready || fail "Timed out waiting for validatingwebhookconfiguration/secretstore-validate caBundle on $ctx."
+  fi
+}
+
+# Verify that an applied ClusterSecretStore or SecretStore reaches Ready=True.
+wait_for_store_ready() {
+  local ctx=$1 kind=$2 name=$3 ns=$4 deadline=$5 remaining
+  local resource desc
+  local -a ns_args=()
+  case "$kind" in
+    ClusterSecretStore)
+      resource="clustersecretstore.external-secrets.io/$name"
+      desc="ClusterSecretStore/$name on $ctx to be Ready"
+      ;;
+    SecretStore)
+      resource="secretstore.external-secrets.io/$name"
+      desc="SecretStore $ns/$name on $ctx to be Ready"
+      ns_args=(-n "$ns")
+      ;;
+    *)
+      fail "Unsupported store kind: $kind"
+      ;;
+  esac
+
+  remaining=$((deadline - SECONDS))
+  if ((remaining > 0)); then
+    printf 'Waiting up to %ss for %s.\n' "$remaining" "$desc"
+    if kubectl --context "$ctx" --request-timeout="${remaining}s" ${ns_args[@]+"${ns_args[@]}"} wait \
+      --timeout="${remaining}s" --for=condition=Ready "$resource" >/dev/null 2>&1; then
+      return
+    fi
+  fi
+
+  kubectl --context "$ctx" --request-timeout=25s ${ns_args[@]+"${ns_args[@]}"} get "$resource" -o json 2>/dev/null |
+    jq -r '.status.conditions[]? | "  \(.type)=\(.status) (\(.reason // "unknown")): \(.message // "")"' >&2 || true
+  fail "OpenBao setup timed out while waiting for $desc."
 }
 
 # 1. Generate a local CA + server certificate with proper SANs for hub and spoke
@@ -225,8 +314,8 @@ init_openbao() {
   while ((SECONDS < deadline)); do
     if kh -n openbao exec openbao-0 -- sh -ec '
       export BAO_ADDR=https://127.0.0.1:8200 BAO_CACERT=/openbao/tls/ca.crt
-      bao status -format=json >/dev/null 2>&1
-      rc=$?
+      rc=0
+      bao status -format=json >/dev/null 2>&1 || rc=$?
       test "$rc" -eq 0 -o "$rc" -eq 2
     ' >/dev/null 2>&1; then
       started=true
@@ -342,10 +431,7 @@ configure_hub_store() {
     audience=hub-eso token_policies=hga-workshop-hub-eso token_no_default_policy=true \
     token_explicit_max_ttl=5m </dev/null >/dev/null
 
-  wait_for_hub "$deadline" 'CRD clustersecretstores.external-secrets.io to be created' \
-    --for=create crd/clustersecretstores.external-secrets.io
-  wait_for_hub "$deadline" 'CRD clustersecretstores.external-secrets.io to be Established' \
-    --for=condition=Established crd/clustersecretstores.external-secrets.io
+  wait_for_eso "$hub_context" "$hub_eso_ns" clustersecretstores.external-secrets.io "$deadline"
 
   render_template "$stores_dir/hub-cluster-store.yaml.tpl" \
     "__HUB_NAMESPACE__=$hub_ns" \
@@ -353,7 +439,8 @@ configure_hub_store() {
     "__ROLE__=$role" |
     kh apply -f - >/dev/null
 
-  printf 'Configured hub ClusterSecretStore/%s for namespace %s.\n' "$store_name" "$hub_ns"
+  wait_for_store_ready "$hub_context" ClusterSecretStore "$store_name" "" "$deadline"
+  printf 'Configured hub ClusterSecretStore/%s (Ready=True) for namespace %s.\n' "$store_name" "$hub_ns"
 }
 
 # 5. Configure a hub namespace-scoped SecretStore for org API keys
@@ -379,8 +466,7 @@ configure_hub_org_store() {
     audience="$role" token_policies="$policy" token_no_default_policy=true \
     token_explicit_max_ttl=5m </dev/null >/dev/null
 
-  wait_for_hub "$deadline" 'CRD secretstores.external-secrets.io to be Established' \
-    --for=condition=Established crd/secretstores.external-secrets.io
+  wait_for_eso "$hub_context" "$hub_eso_ns" secretstores.external-secrets.io "$deadline"
 
   render_template "$stores_dir/hub-ns-store.yaml.tpl" \
     "__NAMESPACE__=$target_ns" \
@@ -389,7 +475,8 @@ configure_hub_org_store() {
     "__ROLE__=$role" |
     kh apply -f - >/dev/null
 
-  printf 'Configured hub SecretStore %s/%s for org %s.\n' "$target_ns" "$store_name" "$tenant"
+  wait_for_store_ready "$hub_context" SecretStore "$store_name" "$target_ns" "$deadline"
+  printf 'Configured hub SecretStore %s/%s (Ready=True) for org %s.\n' "$target_ns" "$store_name" "$tenant"
 }
 
 # 6. Configure a hub namespace-scoped SecretStore for a hub-hosted agent's
@@ -414,8 +501,7 @@ configure_hub_dest_store() {
     audience="$role" token_policies="$policy" token_no_default_policy=true \
     token_explicit_max_ttl=5m </dev/null >/dev/null
 
-  wait_for_hub "$deadline" 'CRD secretstores.external-secrets.io to be Established' \
-    --for=condition=Established crd/secretstores.external-secrets.io
+  wait_for_eso "$hub_context" "$hub_eso_ns" secretstores.external-secrets.io "$deadline"
 
   render_template "$stores_dir/hub-ns-store.yaml.tpl" \
     "__NAMESPACE__=$agent_ns" \
@@ -424,12 +510,13 @@ configure_hub_dest_store() {
     "__ROLE__=$role" |
     kh apply -f - >/dev/null
 
-  printf 'Configured hub destination SecretStore %s/%s for %s/%s.\n' "$agent_ns" "$store_name" "$spoke" "$agent"
+  wait_for_store_ready "$hub_context" SecretStore "$store_name" "$agent_ns" "$deadline"
+  printf 'Configured hub destination SecretStore %s/%s (Ready=True) for %s/%s.\n' "$agent_ns" "$store_name" "$spoke" "$agent"
 }
 
 # 7. Configure spoke OpenBao JWT auth + NodePort 30200 + NetworkPolicy + CA ConfigMap.
 #    Only needed for spokes with agent_placement: spoke.
-prepare_spoke_auth() {
+setup_spoke_auth_only() {
   local name=$1 tenant=${2:-bu1} target_ns=${3:-hga-system}
   local suffix spoke_ip issuer mount role policy sa_name
   local spoke_node="k3d-hga-$name-server-0" hub_node=k3d-hga-hub-server-0
@@ -513,24 +600,18 @@ spec:
   ports:
     - {name: https, port: 8200, targetPort: 8200, nodePort: 30200}
 YAML
-
-  # If spoke ESO CRDs are already installed (e.g., after an OpenBao restart),
-  # reconcile the spoke SecretStore right away too.
-  if kubectl --context "$spoke_context" get crd secretstores.external-secrets.io >/dev/null 2>&1; then
-    apply_spoke_store "$name" "$tenant" "$target_ns"
-  else
-    printf 'Prepared OpenBao JWT auth, CA, and NodePort for %s (tenant=%s, ns=%s).\n' "$name" "$tenant" "$target_ns"
-  fi
 }
 
 apply_spoke_store() {
-  local name=$1 tenant=${2:-bu1} target_ns=${3:-hga-system}
+  local name=$1 tenant=${2:-bu1} target_ns=${3:-hga-system} deadline=${4:-$((SECONDS + wait_timeout))}
   local suffix sa_name store_name mount role spoke_context="k3d-hga-$name"
   suffix=$(tenant_dns "$tenant")
   sa_name="hga-org-key-$suffix"
   store_name="$sa_name"
   mount="jwt-$name"
   role="$name-$tenant"
+
+  wait_for_eso "$spoke_context" "$spoke_eso_ns" secretstores.external-secrets.io "$deadline"
 
   render_template "$stores_dir/spoke-jwt-store.yaml.tpl" \
     "__NAMESPACE__=$target_ns" \
@@ -540,29 +621,29 @@ apply_spoke_store() {
     "__ROLE__=$role" |
     kubectl --context "$spoke_context" apply -f - >/dev/null
 
-  printf 'Applied spoke SecretStore %s/%s on %s.\n' "$target_ns" "$store_name" "$name"
+  wait_for_store_ready "$spoke_context" SecretStore "$store_name" "$target_ns" "$deadline"
+  printf 'Applied spoke SecretStore %s/%s (Ready=True) on %s.\n' "$target_ns" "$store_name" "$name"
+}
+
+prepare_spoke_auth() {
+  local name=$1 tenant=${2:-bu1} target_ns=${3:-hga-system}
+  local spoke_context="k3d-hga-$name" deadline=$((SECONDS + wait_timeout))
+  setup_spoke_auth_only "$name" "$tenant" "$target_ns"
+
+  # If spoke ESO CRDs are already installed (e.g., after an OpenBao restart),
+  # wait for ESO + webhook readiness, reconcile the SecretStore, and verify Ready=True.
+  if kubectl --context "$spoke_context" get crd secretstores.external-secrets.io >/dev/null 2>&1; then
+    apply_spoke_store "$name" "$tenant" "$target_ns" "$deadline"
+  else
+    printf 'Prepared OpenBao JWT auth, CA, and NodePort for %s (tenant=%s, ns=%s).\n' "$name" "$tenant" "$target_ns"
+  fi
 }
 
 prepare_spoke_store() {
   local name=$1 tenant=${2:-bu1} target_ns=${3:-hga-system}
-  local spoke_context="k3d-hga-$name" deadline=$((SECONDS + wait_timeout)) remaining
-  prepare_spoke_auth "$name" "$tenant" "$target_ns"
-
-  remaining=$((deadline - SECONDS))
-  if ((remaining > 0)); then
-    printf 'Waiting up to %ss for spoke CRD secretstores.external-secrets.io on %s.\n' "$remaining" "$name"
-    kubectl --context "$spoke_context" --request-timeout="${remaining}s" wait \
-      --timeout="${remaining}s" --for=create crd/secretstores.external-secrets.io >/dev/null 2>&1 ||
-      fail "Timed out waiting for spoke ESO CRD secretstores.external-secrets.io on $name."
-    remaining=$((deadline - SECONDS))
-    kubectl --context "$spoke_context" --request-timeout="${remaining}s" wait \
-      --timeout="${remaining}s" --for=condition=Established crd/secretstores.external-secrets.io >/dev/null 2>&1 ||
-      fail "Timed out waiting for spoke ESO CRD secretstores.external-secrets.io to be Established on $name."
-  else
-    fail "Timed out waiting for spoke ESO CRD on $name."
-  fi
-
-  apply_spoke_store "$name" "$tenant" "$target_ns"
+  local deadline=$((SECONDS + wait_timeout))
+  setup_spoke_auth_only "$name" "$tenant" "$target_ns"
+  apply_spoke_store "$name" "$tenant" "$target_ns" "$deadline"
 }
 
 case "${1:-}" in
