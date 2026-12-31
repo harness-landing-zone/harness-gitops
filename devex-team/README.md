@@ -38,7 +38,7 @@ The [DevEx ApplicationSet](bootstrap/workloads-appset.yaml) selects the
 catalogue using the registered cluster key. The [shared chart](../charts/application-sets/)
 generates one ApplicationSet per team. Each generated Application uses the
 team's AppProject and deploys through its namespace's service account.
-Team B has an empty workload list, so it has no Application to sync.
+Team B has an empty workload list, so it has no Application.
 
 | Team | Argo CD project | Harness project ID | Approved namespaces |
 | --- | --- | --- | --- |
@@ -59,15 +59,42 @@ kubectl kustomize devex-team/apps/team-a/staging
 
 ## Roll out Staging
 
-1. Verify the hub's `hub-admin` mapping is Ready and both hub bootstrap Applications
-   belong to `platform-admin`. Platform reviews and manually syncs Teams
-   Bootstrap with pruning off. Confirm the four namespaces, team mappings
-   and workload destination are ready.
-2. Confirm the [configured DevEx project](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
-   exists in BU1. Platform reviews and manually syncs DevEx Bootstrap with
-   pruning off. Verify the spoke's `devex-admin` mapping is Ready.
-3. On the Staging agent, an authorised operator reviews [workloads-appset.yaml](bootstrap/workloads-appset.yaml)
-   and syncs `devex-staging-cluster` in the `devex-admin` AppProject,
-   followed by `workloads-staging-cluster`. Verify both team ApplicationSets.
-4. In BU1's Team A project, sync `team-a-staging-hello` if needed. Verify
-   that the Deployment is Ready and the Service has a ready endpoint.
+Registering Staging starts this rollout. Every Application syncs automatically.
+
+1. On the hub, `spoke-staging-teams-bootstrap` creates the four team namespaces,
+   their deployers, the team mappings and the workload destination.
+   `spoke-staging-devex-bootstrap` adds the `devex-admin` mapping and the
+   entry ApplicationSet.
+2. On Staging, `devex-staging-cluster` installs [workloads-appset.yaml](bootstrap/workloads-appset.yaml).
+   It generates `workloads-staging-cluster`, which creates both team ApplicationSets.
+3. `team-a-staging-hello` deploys Hello in `team-a-staging`.
+
+Each Application retries until the resources it needs exist. Sync errors are
+normal at first and can take several minutes to clear. Check the result, and
+repeat a command if its resource has not appeared yet.
+
+```bash
+hub=k3d-hga-hub
+context=k3d-hga-spoke-staging
+kubectl --context "$hub" -n hga-hub-agent get applications \
+  spoke-staging-teams-bootstrap spoke-staging-devex-bootstrap
+kubectl --context "$context" get namespaces -l environment=staging
+kubectl --context "$context" -n workload-agent get \
+  harnessgitopsprojectmappings.gitops.harness.io
+kubectl --context "$context" -n workload-agent get applications,applicationsets
+kubectl --context "$context" -n team-a-staging rollout status deployment/hello --timeout=5m
+kubectl --context "$context" get --raw \
+  /api/v1/namespaces/team-a-staging/services/hello:8080/proxy/
+```
+
+Expect the two hub Applications and three Staging Applications to be Synced
+and Healthy. The `team-a`, `team-b` and `devex-admin` mappings should be Ready.
+The last command returns `Hello from Team A on Staging.`
+
+## Approve changes in Git
+
+A merged change to the team list, catalogue or workload manifests deploys
+without another approval. Protect these paths and require review. To hold a
+team's workloads for a manual sync, set `manualSync: true` on its entry in the
+[Staging catalogue](bootstrap/workloads/staging-cluster.yaml). The team can
+then sync the Application from its Harness project.

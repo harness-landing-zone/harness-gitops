@@ -42,3 +42,11 @@ spec:
       destination:
         server: https://kubernetes.default.svc.cluster.local
         namespace: {{ .Release.Namespace }}
+      syncPolicy:
+        automated:
+          selfHeal: true
+          prune: false
+        retry:
+          limit: 20
+          backoff:
+            duration: 1m

@@ -74,6 +74,7 @@ syncPolicy:
 #                namespace.
 #   project      optional override for the Application's project.
 #   manualSync   true omits the default automated sync and retry policy.
+#   selfHeal     false still syncs each new revision but leaves live changes alone.
 #   syncOptions  added to syncPolicy.
 #   ignoreDifferences   optional per-Application diff rules for runtime-owned fields.
 # Then either the add-on form:

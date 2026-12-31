@@ -39,7 +39,8 @@ tofu -chdir=workshop/1-harness-setup init &&
 ```
 
 Review the plan. Stop if names collide with existing resources or a shared
-environment would change. For the default setup, expect the following.
+environment would change. For the default setup, expect 16 resources to add
+and the following.
 
 | Scope | What to check |
 |---|---|
@@ -52,9 +53,9 @@ environment would change. For the default setup, expect the following.
 | Team B | `team_b` | `team-b` |
 | BU1 GitOps Admin | `bu1gitopsadmin` | `devex-admin` |
 
-Stage 1 creates all three projects by default. The optional
-[DevEx rollout](../../devex-team/README.md#roll-out-staging) creates their
-mappings on the spoke. The hub uses only `gitops_reference/gitops_admin`.
+Stage 1 creates all three projects by default. The [Staging rollout](../../devex-team/README.md#roll-out-staging)
+creates their mappings on the spoke. The hub uses only
+`gitops_reference/gitops_admin`.
 
 If you override `business_units`, supply the complete map. Match the project
 IDs in the [team list](../../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml)
@@ -80,7 +81,7 @@ identity exists and the agent names are free. Seeding requires a nonempty
 string at `tenant_controller_tokens["bu1"]`. Never point the workshop at
 production state.
 
-For the optional DevEx rollout, verify that all three BU1 projects exist.
+Verify that all three BU1 projects exist. The Staging rollout maps to them.
 If another team already manages `bu1gitopsadmin` outside this state, omit
 it from your `business_units` override before running Stage 1 again. Keep
 all projects managed by this state in the map. Stop if the plan would

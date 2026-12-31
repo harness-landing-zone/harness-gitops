@@ -44,7 +44,9 @@ For a fork, [check the DevEx URL and revision too](../README.md#configure-a-fork
 The default is `main`. Confirm that the published revision includes this
 change and the [vendored charts](../../docs/architecture.md#chart-versions).
 The local checkout installs OpenBao. The Git revision must leave that
-release and its stores to the workshop.
+release and its stores to the workshop. If you changed the Stage 1
+organisation or project IDs, update the [Platform mapping](../../addons/control-plane/hub-cluster/gitops-helm/values.yaml)
+in that revision too.
 
 ```bash
 tofu -chdir=workshop/2-clusters init &&
@@ -52,9 +54,10 @@ tofu -chdir=workshop/2-clusters init &&
   tofu -chdir=workshop/2-clusters plan
 ```
 
-**Review the hub plan before applying.** Check the workspace, target cluster
-and local chart paths. Stop if the plan affects another environment. The
-apply command generates a new plan, so review it again before confirming.
+**Review the hub plan before applying.** A new hub has 10 resources to add.
+Check the workspace, target cluster and local chart paths. Stop if the plan
+affects another environment. The apply command generates a new plan, so
+review it again before confirming.
 
 ```bash
 tofu -chdir=workshop/2-clusters workspace select hub &&
@@ -102,17 +105,17 @@ release. It should have no Argo CD Application.
 ### Review the hub agent and project access
 
 OpenTofu installs the account agent and Argo CD and retains the Helm release
-for teardown. Platform manages upgrades through `hub-cluster-agent`.
-Review the [runtime defaults](../../hub/account-agent.yaml), existing token
-reference and [Platform mapping](../../addons/control-plane/hub-cluster/gitops-helm/values.yaml).
-Confirm the organisation and project IDs match Stage 1. If a different
-Application owns the runtime or mapping, resolve ownership before syncing.
+for teardown. The `hub-cluster-agent` Application then keeps them at the
+published revision. It syncs changes to the [runtime defaults](../../hub/account-agent.yaml)
+and [Platform mapping](../../addons/control-plane/hub-cluster/gitops-helm/values.yaml)
+automatically, with pruning and self-heal off.
 
-Manually sync `hub-cluster-agent` with pruning off. Check that the account
-agent stays connected and that `hub-admin` is Ready. This is the only hub
-mapping. It links `platform-admin` to `gitops_reference/gitops_admin`.
+Check that `hub-cluster-agent` is Synced and Healthy, the account agent stays
+connected and `hub-admin` is Ready. This is the only hub mapping. It links
+`platform-admin` to `gitops_reference/gitops_admin`.
 
 ```bash
+kubectl --context "$hub" -n hga-hub-agent get applications hub-cluster-agent
 kubectl --context "$hub" -n hga-hub-agent wait --for=condition=Ready \
   harnessgitopsprojectmappings.gitops.harness.io/hub-admin --timeout=5m
 ```
@@ -121,7 +124,8 @@ kubectl --context "$hub" -n hga-hub-agent wait --for=condition=Ready \
 
 The OpenBao startup and ESO readiness steps have separate five-minute
 deadlines. Set `OPENBAO_WAIT_TIMEOUT` in seconds before applying if image
-pulls or Git reconciliation need longer. Check the failed step first.
+pulls or Git reconciliation need longer. The same setting applies when you
+add a spoke. Check the failed step first.
 
 ```bash
 kubectl --context k3d-hga-hub -n hga-hub-agent get applications \
@@ -151,12 +155,16 @@ tofu -chdir=workshop/2-clusters workspace select -or-create "$spoke" &&
   tofu -chdir=workshop/2-clusters apply
 ```
 
+A new spoke has 3 resources to add. Review the plan before confirming.
+
 The [workshop script](k3d-openbao.sh) sets up the CA, private TLS endpoint
 and JWT role before writing the spoke connection at `clusters/$spoke`.
 Registration lets the hub install spoke ESO. OpenTofu then waits for ESO,
 applies the [namespaced store](openbao/stores/spoke-jwt-store.yaml.tpl) in
-`hga-system` and checks readiness. Keep port 30200 on the local Docker
-bridge. Do not publish it on the host.
+`hga-system` and checks readiness. These checks have a five-minute deadline.
+Set `OPENBAO_WAIT_TIMEOUT` in seconds before applying if the spoke needs
+longer. Keep port 30200 on the local Docker bridge. Do not publish it on the
+host.
 
 Check the hub first. If a resource has not appeared yet, check the parent
 Application and its revision, then retry. A successful ApplicationSet with no
@@ -173,25 +181,31 @@ Exclude `member-<spoke>` and `<spoke>-bootstrap` from the counts below.
 Both target the hub. After the cluster Secret registers the spoke, check
 the Applications targeting it on the hub.
 
-| Spoke | Four automatic Applications in `platform-admin` | Manual Applications in `platform-admin` |
+| Spoke | Infrastructure Applications | Team access Applications |
 |---|---|---|
 | Staging (six total) | `spoke-staging-hga-controller`, `spoke-staging-external-secrets`, `spoke-staging-harness-key`, `spoke-staging-agent-staging` | `spoke-staging-teams-bootstrap`, `spoke-staging-devex-bootstrap` |
 | Activated Prod (four total) | `spoke-prod-hga-controller`, `spoke-prod-external-secrets`, `spoke-prod-harness-key`, `spoke-prod-agent-prod` | None |
 
-Check that all four automatic Applications are Synced. For Staging, verify
-that the two manual Applications exist in the expected project. Their sync
-status depends on live resources. Leave them for the optional rollout.
+All of them use the `platform-admin` project and sync automatically. Check
+that each one becomes Synced and Healthy. The team access Applications start
+before the agent is ready, so their first attempts can fail. They retry for
+several minutes. Wait for the retries before you investigate.
 
-Check the spoke without printing any Secret values.
+Check the spoke without printing any Secret values. The Harness key and agent
+can take a few minutes to appear, so the commands wait for them.
 
 ```bash
 kubectl --context "$context" -n hga-system get configmap openbao-demo-ca
+kubectl --context "$context" -n hga-system wait --for=create \
+  externalsecret/harness-api-key-bu1 --timeout=5m
 kubectl --context "$context" -n hga-system wait --for=condition=Ready \
   secretstore/hga-harness-key-bu1 externalsecret/harness-api-key-bu1 --timeout=5m
 kubectl --context "$context" -n hga-system get secret harness-api-key-bu1
-kubectl --context "$context" -n workload-agent get pods,secrets
+kubectl --context "$context" -n workload-agent wait --for=create \
+  "harnessgitopsagents.gitops.harness.io/$spoke" --timeout=5m
 kubectl --context "$context" -n workload-agent wait --for=condition=Healthy \
   "harnessgitopsagents.gitops.harness.io/$spoke" --timeout=10m
+kubectl --context "$context" -n workload-agent get pods,secrets
 kubectl --context "$context" auth can-i create clusterrolebindings \
   --as=system:serviceaccount:workload-agent:gitops-agent
 ```
@@ -205,17 +219,15 @@ spoke JWT role. Never substitute the hub account key.
 ### Check Staging bootstrap access
 
 In Harness, open **GitOps Reference Architecture → GitOps Admin → Applications**.
-Confirm both manual Applications use the hub agent and target `spoke-staging`.
+Confirm Teams Bootstrap and DevEx Bootstrap use the hub agent and target `spoke-staging`.
 Review the resource trees with Platform access. A user with only BU1 project
 permissions should have no access to these hub Applications. Check inherited
 roles if access differs.
 
-For the optional [DevEx rollout](../../devex-team/README.md#roll-out-staging),
-Platform syncs Teams Bootstrap first and verifies the mappings and destination.
-Before syncing DevEx Bootstrap, confirm that BU1 contains the
-`bu1gitopsadmin` project created by default in [Stage 1](../1-harness-setup/README.md).
-Keep pruning off for both. Verify the spoke's `devex-admin` mapping is Ready and
-the spoke catalogue appears in `bu1/bu1gitopsadmin`.
+The rollout then continues on the spoke until Hello is running.
+[Check the Staging rollout](../../devex-team/README.md#roll-out-staging). If the
+spoke's `devex-admin` mapping does not become Ready, confirm that BU1 contains
+the `bu1gitopsadmin` project created by default in [Stage 1](../1-harness-setup/README.md).
 
 [Check your installation](../README.md#check-your-installation). When you
 finish the workshop, follow the [teardown guide](../README.md#teardown).
@@ -241,5 +253,16 @@ run the following from the repository root. If you set `secret_store` in
 Registration restores the JWT roles, connection records and stores for
 existing workshop spokes. Repeat the hub and spoke checks. Verify each
 ExternalSecret refreshed after recovery because an existing Kubernetes
-Secret can outlive its source. Keep the cluster ExternalSecrets in place
-to preserve the hub's access.
+Secret can outlive its source.
+
+```bash
+for ctx in k3d-hga-hub k3d-hga-spoke-staging; do
+  kubectl --context "$ctx" get externalsecrets -A \
+    -o 'custom-columns=NAME:.metadata.name,READY:.status.conditions[?(@.type=="Ready")].status,REASON:.status.conditions[?(@.type=="Ready")].reason,REFRESHED:.status.refreshTime'
+done
+```
+
+`REFRESHED` should be later than the recovery. An ExternalSecret can show
+`SecretSyncedError` until its next refresh, which runs every minute. If the
+error stays, check the store conditions. Keep the cluster ExternalSecrets in
+place to preserve the hub's access.

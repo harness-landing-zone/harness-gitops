@@ -1,4 +1,4 @@
-{{- /* A spoke generates one manual Application per workload in a fixed team project. */ -}}
+{{- /* A spoke generates one Application per workload in a fixed team project. Sync is manual unless manualSync is false. */ -}}
 {{- define "application-sets.workloads" -}}
 {{- $set := .set }}
 {{- $project := required (printf "%s requires a team project" .name) $set.project }}

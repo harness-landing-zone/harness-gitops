@@ -34,7 +34,6 @@ project: platform-admin
 applicationSets:
   devex-bootstrap:
     name: '{{ .name }}-devex-bootstrap'
-    manualSync: true
     gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
     selector:
       matchLabels:
@@ -101,10 +100,10 @@ cluster labels and the file at the configured Git revision.
   Use `sources` for explicit Argo CD sources, as in the example. Helm rejects
   entries that combine `sources` with either shorthand.
 - **Sync.** By default, fleet Applications sync automatically and correct drift.
-  Pruning is disabled. [Teams Bootstrap](../../fleet-registration/spoke-bootstrap/workloads/README.md)
-  and [DevEx Bootstrap](../../devex-team/README.md) use `manualSync: true`
-  so Platform can review the manifests before syncing. Team workloads
-  default to manual sync on the spoke.
+  Pruning is disabled. Set `manualSync: true` to require a manual sync, or
+  `selfHeal: false` to sync new revisions without correcting live changes.
+  Team workloads default to manual sync on the spoke. The [Staging catalogue](../../devex-team/bootstrap/workloads/staging-cluster.yaml)
+  sets `manualSync: false`.
 - **Removal.** The default `create-update` policy keeps existing Applications
   when a cluster stops matching. Removing a label or file does not offboard
   a spoke. Follow the [workshop teardown](../../workshop/README.md#teardown).

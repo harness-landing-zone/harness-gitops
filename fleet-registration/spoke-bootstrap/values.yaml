@@ -139,12 +139,10 @@ applicationSets:
             harnessKey:
               remoteKey: '{{ .metadata.annotations.harness_api_key_path }}'
 
-  # Platform reviews the DevEx teams-bootstrap/<cluster-key>.yaml file.
+  # Platform reviews the DevEx teams-bootstrap/<cluster-key>.yaml file before it is merged.
   # One sync creates namespaces, deployers, AppProjects, mappings and the spoke connection.
   teams-bootstrap:
     name: '{{ .name }}-teams-bootstrap'
-    # Review project and deployer bindings together before granting access.
-    manualSync: true
     gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
     selector:
       matchLabels:
@@ -216,9 +214,9 @@ applicationSets:
 
   # Register the DevEx repository and install the admin project, mapping and entry
   # ApplicationSet. The spoke then reads the DevEx bootstrap folder directly.
+  # Retries cover the time Teams Bootstrap needs to create the destination.
   devex-bootstrap:
     name: '{{ .name }}-devex-bootstrap'
-    manualSync: true
     gitFiles: 'fleet-registration/spoke-bootstrap/workloads/{{ .name }}/values.yaml'
     selector:
       matchLabels:

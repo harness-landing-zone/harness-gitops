@@ -11,7 +11,7 @@ and Argo CD instance.
 - **Platform Engineering** registers clusters, installs agents and grants access.
 - **Developer Experience (DevEx)** maintains the workload catalogue in Git
   and the ApplicationSets that generate team Applications on each spoke.
-- **Application teams** review and sync workloads in their assigned projects
+- **Application teams** follow and manage workloads in their assigned projects
   and namespaces.
 
 [Read the architecture](docs/architecture.md) · [Run the workshop](workshop/README.md) · [Deploy Hello](devex-team/README.md#roll-out-staging)
@@ -31,12 +31,14 @@ It demonstrates adding another spoke. The workshop does not promote Hello to Pro
 2. **Connect the agent.** Hub Argo CD installs the spoke components. The
    local controller registers the agent with Harness using the BU1 key.
    The agent connects with its own runtime token.
-3. **Grant team access.** For the optional [application rollout](devex-team/README.md#roll-out-staging),
-   Platform reviews and manually syncs Teams Bootstrap, then DevEx Bootstrap,
-   under `platform-admin` on the hub.
-4. **Deploy Hello.** DevEx syncs the catalogue on Staging. Team A syncs
-   `team-a-staging-hello` to deploy Hello in `team-a-staging`. Team B has
-   an ApplicationSet and no sample workload.
+3. **Grant team access.** The hub syncs Teams Bootstrap and DevEx Bootstrap
+   under `platform-admin`. They create the team namespaces, permissions and
+   Harness project mappings. Platform reviews access changes in Git.
+4. **Deploy Hello.** Spoke Argo CD reads the DevEx catalogue and deploys Hello
+   in `team-a-staging`. Team B has an ApplicationSet and no sample workload.
+
+Every step after the cluster is provisioned syncs automatically.
+[Check the rollout](devex-team/README.md#roll-out-staging) once Staging is up.
 
 ## Who manages secrets
 

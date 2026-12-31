@@ -33,12 +33,12 @@ are a poor fit.
 2. **The spoke connects to Harness.** Hub Argo CD installs the agent
    controller and runtime. The controller registers the agent with Harness
    and writes the token the runtime uses to connect.
-3. **Platform grants access.** After reviewing the team list, Platform
-   manually syncs two hub Applications to create team permissions and
-   enable the DevEx catalogue on the spoke.
-4. **Teams deploy locally.** DevEx syncs the catalogue from Git. Spoke
-   Argo CD generates an Application for each listed workload. Team A
-   reviews and syncs Hello in its own Harness project.
+3. **Platform grants access.** Platform reviews the team list in Git. Two
+   hub Applications then create the team permissions and enable the DevEx
+   catalogue on the spoke.
+4. **Teams deploy locally.** DevEx lists workloads in the catalogue in Git.
+   Spoke Argo CD generates and syncs an Application for each one. Team A
+   follows Hello in its own Harness project.
 
 ## Roles and responsibilities
 
@@ -46,7 +46,7 @@ are a poor fit.
 |---|---|---|
 | Platform Engineering | Manage fleet membership, shared infrastructure, agents, namespaces, permissions and offboarding | Hub and platform components on each spoke |
 | DevEx | Maintain the workload catalogue and the ApplicationSets that generate team Applications | Git and the spoke's Argo CD instance |
-| Application teams | Review and sync applications within the access granted to their team | Assigned Harness projects and Kubernetes namespaces |
+| Application teams | Follow and manage applications within the access granted to their team | Assigned Harness projects and Kubernetes namespaces |
 
 ## How a spoke joins the fleet
 
@@ -85,15 +85,16 @@ Git revision.
 
 ## How applications are delivered
 
-Registration leaves the Staging agent ready for the optional
-[Hello rollout](../devex-team/README.md#roll-out-staging). An Argo CD
-Application describes what to deploy and where. An ApplicationSet generates
-Applications from inputs such as the team workload list.
+Registering Staging also starts the [Hello rollout](../devex-team/README.md#roll-out-staging).
+An Argo CD Application describes what to deploy and where. An ApplicationSet
+generates Applications from inputs such as the team workload list.
 
-The following syncs are manual and run in order. The first two Applications
-run on the hub and target Staging. The remaining three run on Staging.
+The following Applications sync automatically. The first two run on the hub
+and target Staging. The remaining three run on Staging. Each one retries
+until the resources it needs exist, so early sync errors are expected on a
+new spoke.
 
-| Step | Who syncs and where | Application | Result |
+| Step | Owner and location | Application | Result |
 |---|---|---|---|
 | 1 | Platform on the hub | `spoke-staging-teams-bootstrap` | Creates [team namespaces and deployers](../fleet-registration/spoke-bootstrap/workloads/), Argo CD projects, Harness mappings and a restricted local cluster connection. |
 | 2 | Platform on the hub | `spoke-staging-devex-bootstrap` | Registers the DevEx Git repository and installs the DevEx project, mapping and entry ApplicationSet. |
@@ -111,6 +112,12 @@ platform charts. The [spoke settings](../fleet-registration/spoke-bootstrap/work
 select the DevEx repository and revision for team access, the catalogue
 and workload manifests. When both sources share one repository, keep them
 on the same revision. The workshop uses `main` for both.
+
+**Git review is the approval step.** A merged change to the charts, team list,
+catalogue or workload manifests reaches the cluster without another check.
+To require a manual sync as well, for example in production, set
+`manualSync: true` on the entry in the [spoke catalogue](../fleet-registration/spoke-bootstrap/values.yaml)
+or the [workload catalogue](../devex-team/bootstrap/workloads/staging-cluster.yaml).
 
 ## Platform and DevEx access
 
@@ -132,15 +139,15 @@ Spoke Argo CD requires a matching service account for each sync. The workload
 destination can impersonate four team deployers and, after DevEx Bootstrap,
 [`devex-appsets`](../charts/devex-bootstrap/templates/access.yaml) in
 `workload-agent`. That fifth identity can create, update and patch ApplicationSets.
-Anyone who can change [the DevEx ApplicationSet](../devex-team/bootstrap/workloads-appset.yaml)
-and sync `devex-staging-cluster` can select other projects for generated
-Applications. Each project's restrictions still apply. Treat this as
+Anyone who can merge a change to [the DevEx ApplicationSet](../devex-team/bootstrap/workloads-appset.yaml)
+can select other projects for generated Applications. Each project's
+restrictions still apply. Treat this as
 [administrative access to spoke Argo CD](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Security/).
 
 The hub has one [project mapping](../addons/control-plane/hub-cluster/gitops-helm/values.yaml).
 It maps `platform-admin` to `gitops_reference/gitops_admin`. This AppProject
 allows all destinations and resource kinds. Restrict hub sync and edit access
-to Platform and review the generated manifests before granting spoke access.
+to Platform and review the generated manifests before merging access changes.
 
 On Staging, [`devex-admin`](../charts/devex-bootstrap/templates/project.yaml)
 maps to `bu1/bu1gitopsadmin`. The team projects map to `bu1/team_a` and

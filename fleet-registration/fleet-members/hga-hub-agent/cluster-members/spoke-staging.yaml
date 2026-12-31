@@ -20,13 +20,13 @@ labels:
   # enable_agents, this also enables delivery of the BU1 controller key.
   enable_external_secrets: "true"
 
-  # With both labels below and the Staging workload settings, Platform
-  # can manually sync Teams Bootstrap to create namespaces and deployers.
+  # With both labels below and the Staging workload settings, the hub syncs
+  # Teams Bootstrap to create the team namespaces and deployers.
   enable_workload_access: "true"
   # Teams Bootstrap also registers this spoke as a destination for team apps.
   enable_workload_destination: "true"
-  # Enable the manual DevEx Bootstrap and let its ApplicationSet discover
-  # the destination. Platform syncs Teams Bootstrap first.
+  # Enable DevEx Bootstrap and let its ApplicationSet discover the
+  # destination. It retries until Teams Bootstrap has created it.
   enable_devex_bootstrap: "true"
 
   # Skip shared hub add-ons because the spoke bootstrap installs ESO here.

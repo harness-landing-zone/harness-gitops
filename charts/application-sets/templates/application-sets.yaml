@@ -83,6 +83,9 @@ spec:
       {{- $sp := dict }}
       {{- if not $set.manualSync }}
       {{- $sp = deepCopy $.Values.syncPolicy }}
+      {{- if hasKey $set "selfHeal" }}
+      {{- $_ := set $sp.automated "selfHeal" $set.selfHeal }}
+      {{- end }}
       {{- end }}
       {{- with $set.syncOptions }}
       {{- $_ := set $sp "syncOptions" . }}

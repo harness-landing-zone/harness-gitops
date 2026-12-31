@@ -3,9 +3,10 @@
 DevEx adds one entry to the [Staging team list](../../../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml)
 and opens a pull request. Platform Engineering verifies that the Harness
 project belongs to the spoke's organisation and reviews the target cluster,
-namespaces and rendered permissions. Both manual Applications run on the
-hub under [`platform-admin`](../../../charts/hub-bootstrap/templates/root-appset.yaml),
-which allows all destinations. Review the namespace list before syncing.
+namespaces and rendered permissions. Both Applications run on the hub
+under [`platform-admin`](../../../charts/hub-bootstrap/templates/root-appset.yaml),
+which allows all destinations. They sync automatically, so review the
+namespace list before merging.
 
 ```yaml
 teams:
@@ -26,7 +27,7 @@ deployer. For example, Team A can deploy a Service to `team-a-test` only
 through `team-a-test-deployer`. The AppProject permits Deployments and Services.
 The spoke controller maps the AppProject to `team_a` in Harness.
 
-## Two manual hub Applications
+## Two hub Applications
 
 Both [catalogue entries](../values.yaml) require a registered spoke with
 `tenant` and `environment` labels and a matching [spoke values file](spoke-staging/values.yaml)
@@ -40,7 +41,7 @@ also requires `enable_devex_bootstrap: "true"`. Staging enables all five.
 The optional Prod member lacks the destination and DevEx flags and has no
 matching spoke values file, so its example team list stays unused.
 
-**Sync `<spoke>-teams-bootstrap` first.** It creates the workload destination
+**`<spoke>-teams-bootstrap` grants team access.** It creates the workload destination
 and uses `teams-bootstrap` to create the listed
 namespaces, enforce restricted Pod Security, and bind a separate
 ServiceAccount, Role and RoleBinding named `<namespace>-deployer` in each
@@ -49,8 +50,8 @@ write approved workload kinds only in its own namespace. The namespaced
 roles grant no Secret access, impersonation, RBAC writes or cluster
 resources.
 
-**Verify the team mappings and destination, then sync `<spoke>-devex-bootstrap`.**
-It registers `devex.repository.url` with spoke Argo CD in the
+**`<spoke>-devex-bootstrap` connects DevEx.** It retries until the workload
+destination exists. It registers `devex.repository.url` with spoke Argo CD in the
 `workload-agent/devex-repository` Secret and installs the DevEx project,
 mapping, access rules and entry ApplicationSet. The Secret holds only the
 Git type and URL. The default AppProject continues to deny sources and destinations.

@@ -4,7 +4,7 @@
 #
 # Hub labels enable External Secrets. The secret backend (AWS SM, GCP SM,
 # Vault, or OpenBao in the local k3d lab) is provisioned outside core GitOps.
-# The account agent uses the registered hub identity and a manual sync for upgrades.
+# The account agent uses the registered hub identity and syncs each published upgrade.
 # Spoke ESO is installed by the spoke bootstrap catalogue.
 #
 # Harness indexes an Application's labels only when it is created, and
@@ -39,10 +39,11 @@ applicationSets:
     releaseName: external-secrets
 
   # Manage this hub's existing account agent and Argo CD after the initial Helm install.
-  # Keep the original release identity. Platform reviews each upgrade and leaves pruning off.
+  # Keep the original release identity and leave pruning off. Platform reviews each upgrade in Git.
   hub-agent:
     name: '{{ .name }}-agent'
-    manualSync: true
+    # Teardown pauses this Argo CD and deletes its mapping. Self-heal would undo both.
+    selfHeal: false
     selector:
       matchLabels:
         fleet_member: hub-cluster

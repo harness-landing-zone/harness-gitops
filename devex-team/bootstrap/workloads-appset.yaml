@@ -53,3 +53,11 @@ spec:
               - name: revision
                 value: '{{ .metadata.annotations.devex_revision }}'
                 forceString: true
+      syncPolicy:
+        automated:
+          selfHeal: true
+          prune: false
+        retry:
+          limit: 20
+          backoff:
+            duration: 1m

@@ -1,4 +1,4 @@
-# Shared by the initial hub install and the manual hub-agent add-on.
+# Shared by the initial hub install and the hub-agent add-on.
 # Both use charts/gitops-helm and the same account agent and token Secret.
 # The hub maps only platform-admin. Spoke agents own their DevEx and team mappings.
 

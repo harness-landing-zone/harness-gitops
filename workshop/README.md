@@ -60,9 +60,9 @@ revisions resolve to different commits, even when the files are identical.
 2. [Stage 2 · Hub and Staging](2-clusters/README.md) sets up the local
    network and provisions OpenBao on the hub before GitOps starts. It waits
    for ESO and the fleet store before you add Staging.
-3. After Staging agent verification, you can follow the optional
-   [DevEx rollout](../devex-team/README.md#roll-out-staging) for Hello.
-   To test a second spoke, enable Prod below and repeat the spoke checks.
+3. Registering Staging also sets up team access and deploys Hello.
+   [Check the rollout](../devex-team/README.md#roll-out-staging). To test a
+   second spoke, enable Prod below and repeat the spoke checks.
 4. [Check your installation](#check-your-installation). When you finish the
    workshop, [tear down](#teardown) only what you created.
 
@@ -83,15 +83,15 @@ The cluster workspace and agent values alone cannot activate it.
 
 ## Check your installation
 
-Use these checks after setting up the hub and Staging. If you enabled
-the Hello rollout or added Prod, check those components too.
+Use these checks after setting up the hub and Staging. If you added Prod,
+check it too.
 
 | Component | Expected behaviour |
 |---|---|
 | Hub | Account agent healthy in Kubernetes and connected in Harness. Bootstrap and add-ons synced at the intended revisions. OpenTofu-managed OpenBao and `ClusterSecretStore/fleet-secrets` Ready. |
-| Staging | Hub cluster Secret present, four infrastructure Applications synced, two manual bootstrap Applications in `platform-admin`, Harness key ready, `spoke_staging` healthy and connected in BU1. |
+| Staging | Hub cluster Secret present, all six Applications in `platform-admin` synced, Harness key ready, `spoke_staging` healthy and connected in BU1. |
 | Isolation | Separate controller and runtime namespaces. No controller API key in `workload-agent`. The runtime cannot create cluster role bindings. |
-| Optional Hello rollout | Both bootstrap Applications sync under `platform-admin`. The spoke catalogue appears in `bu1/bu1gitopsadmin`. Hello is Ready in `team-a-staging` and its Service responds. Team B has no workload. |
+| Hello rollout | Teams Bootstrap and DevEx Bootstrap are synced. The spoke catalogue appears in `bu1/bu1gitopsadmin`. Hello is Ready in `team-a-staging` and its Service responds. Team B has no workload. |
 | Optional Prod | Without activation, no Prod member Application. After activation, independent cluster Secret and runtime token, both agents healthy. |
 | OpenBao recovery | If OpenBao restarts, [restore the workshop stores](2-clusters/README.md#after-an-openbao-restart). Confirm both stores are Ready and the ExternalSecrets refresh successfully. |
 | After teardown | Workshop-owned mappings and agents are gone from Harness. The workshop k3d clusters are removed and reused resources are preserved. |
@@ -138,8 +138,7 @@ kubectl --context "$context" -n workload-agent get \
 
 Verify the agent in the workshop account and BU1 in Harness. Expect
 `spoke_staging` or `spoke_prod` at ORG scope. The default Prod example
-and registration-only Staging have no spoke mappings. For Staging, check
-which bootstrap Applications you actually synced.
+has no spoke mappings. Staging has these three once its rollout finishes.
 
 | Staging rollout | Mapping name and AppProject | Harness project ID |
 |---|---|---|
