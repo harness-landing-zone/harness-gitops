@@ -4,10 +4,9 @@ Complete [Stage 1](../1-harness-setup/README.md) first. Use the same account
 and Bash session from the repository root. The hub reads Stage 1 outputs.
 Each [cluster configuration](cluster-values/) has its own OpenTofu workspace.
 
-**Start with a fresh lab.** If an older Argo CD Application manages OpenBao,
-[tear down the old workshop](../README.md#teardown) using its original
-checkout and state first. The old ApplicationSets can keep reconciling
-after removal from Git. Running both owners can overwrite the same resources.
+**Start with a fresh lab.** If you have run this workshop before,
+[tear it down](../README.md#teardown) first using its original checkout
+and state.
 
 ## Prepare the local network
 
@@ -213,8 +212,9 @@ roles if access differs.
 
 For the optional [DevEx rollout](../../devex-team/README.md#roll-out-staging),
 Platform syncs Teams Bootstrap first and verifies the mappings and destination.
-Confirm `bu1gitopsadmin` exists in BU1 before syncing DevEx Bootstrap. Keep
-pruning off for both. Verify the spoke's `devex-admin` mapping is Ready and
+Before syncing DevEx Bootstrap, confirm that BU1 contains the
+`bu1gitopsadmin` project created by default in [Stage 1](../1-harness-setup/README.md).
+Keep pruning off for both. Verify the spoke's `devex-admin` mapping is Ready and
 the spoke catalogue appears in `bu1/bu1gitopsadmin`.
 
 [Check your installation](../README.md#check-your-installation). When you

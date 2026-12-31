@@ -44,16 +44,27 @@ environment would change. For the default setup, expect the following.
 | Scope | What to check |
 |---|---|
 | Account | Platform organization `gitops_reference`, admin project `gitops_admin` and controller identity `hga_controller` |
-| Organization | **Business Unit 1** (identifier `bu1`), its configured projects and controller identity `hga_controller_bu1` |
+| Organization | **Business Unit 1** (`bu1`), controller identity `hga_controller_bu1` and three projects listed below |
+
+| BU1 project | Identifier | Staging AppProject |
+|---|---|---|
+| Team A | `team_a` | `team-a` |
+| Team B | `team_b` | `team-b` |
+| BU1 GitOps Admin | `bu1gitopsadmin` | `devex-admin` |
+
+Stage 1 creates all three projects by default. The optional
+[DevEx rollout](../../devex-team/README.md#roll-out-staging) creates their
+mappings on the spoke. The hub uses only `gitops_reference/gitops_admin`.
+
+If you override `business_units`, supply the complete map. Match the project
+IDs in the [team list](../../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml)
+and [spoke settings](../../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml).
 
 ```bash
 tofu -chdir=workshop/1-harness-setup apply
 ```
 
-Confirm the identities in Harness. The default BU1 projects are `team_a`
-and `team_b`. For the optional DevEx rollout, create or verify
-`bu1gitopsadmin` in BU1 before syncing DevEx Bootstrap. Only the spoke's
-`devex-admin` mapping needs it.
+Confirm the controller identities and projects in Harness.
 
 Stage 2 uses the [outputs](outputs.tf)
 from the default workspace's local state. The hub controller uses
@@ -68,6 +79,12 @@ Use only a dedicated test setup for this Harness account. Confirm the BU1
 identity exists and the agent names are free. Seeding requires a nonempty
 string at `tenant_controller_tokens["bu1"]`. Never point the workshop at
 production state.
+
+For the optional DevEx rollout, verify that all three BU1 projects exist.
+If another team already manages `bu1gitopsadmin` outside this state, omit
+it from your `business_units` override before running Stage 1 again. Keep
+all projects managed by this state in the map. Stop if the plan would
+recreate an existing project or remove one you intend to keep.
 
 If the state is outside `workshop/1-harness-setup/terraform.tfstate`, export
 `TF_VAR_stage1_state_path` with its absolute path in this shell. Keep the

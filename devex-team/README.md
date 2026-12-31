@@ -9,7 +9,8 @@ on the spoke.
 
 Platform uses **GitOps Reference Architecture → GitOps Admin → Applications**
 (`gitops_reference/gitops_admin`). BU1 uses its own project
-(`bu1/bu1gitopsadmin`) for the spoke catalogue.
+(`bu1/bu1gitopsadmin`) for the spoke catalogue. [Stage 1](../workshop/1-harness-setup/README.md)
+creates this project alongside Team A and Team B by default.
 
 | Harness project | Agent and Argo CD project | Application | What to review |
 | --- | --- | --- | --- |
@@ -70,15 +71,3 @@ kubectl kustomize devex-team/apps/team-a/staging
    followed by `workloads-staging-cluster`. Verify both team ApplicationSets.
 4. In BU1's Team A project, sync `team-a-staging-hello` if needed. Verify
    that the Deployment is Ready and the Service has a ready endpoint.
-
-### Existing installations
-
-For a hub previously mapped into BU1, follow the
-[hub migration](../workshop/README.md#move-existing-bootstrap-applications-to-platform)
-before rolling out changes. Keep both Application names and destinations intact.
-
-For an upgrade from the standalone Hello Application, keep pruning off during
-the handover. Verify the team AppProjects and mappings retain their identities,
-then check that Hello retains its UID and gains the `team-a-staging`
-ApplicationSet as its owner. Investigate any remaining prune candidates
-before removing resources.

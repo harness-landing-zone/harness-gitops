@@ -1,5 +1,5 @@
-# One Harness org per tenant (here a business unit), one project per team.
-# The teams are AppProjects mapped onto these projects.
+# Each tenant has its own Harness organisation. Team and DevEx AppProjects
+# map to separate Harness projects within that organisation.
 locals {
   bu_projects = merge([
     for bu, v in var.business_units : {

@@ -22,15 +22,15 @@ Both spokes use the Harness organisation **Business Unit 1** (identifier `bu1`).
   Git over HTTPS without credentials. Set `revision` in
   [hub.yaml](2-clusters/cluster-values/hub.yaml) to the published branch or
   commit containing these files. Check `git rev-parse HEAD` against the
-  revision you intend to test. OpenTofu installs the hub charts from your
+  revision you intend to use. OpenTofu installs the hub charts from your
   checkout. Argo CD needs the [vendored charts](../docs/architecture.md#chart-versions)
   in the pushed revision. No public Helm index is required. Allow registry
   access for container images.
 - To activate Prod later, use a public branch you control. Protect the
   platform branch like administrative access to the workshop clusters.
-- Keep state, plans, kubeconfigs and credentials out of Git and test reports.
+- Keep state, plans, kubeconfigs and credentials out of Git.
   A fresh install requires unused cluster and agent names. Do not reuse an
-  existing deployment's resources for this test.
+  existing deployment's resources for this workshop.
 
 ### Configure a fork
 
@@ -55,7 +55,8 @@ revisions resolve to different commits, even when the files are identical.
 ## Run in order
 
 1. [Stage 1 · Harness identities](1-harness-setup/README.md) creates or reuses
-   the account and BU1 controller identities.
+   the controller identities, the platform admin project and the three BU1
+   projects for Team A, Team B and DevEx.
 2. [Stage 2 · Hub and Staging](2-clusters/README.md) sets up the local
    network and provisions OpenBao on the hub before GitOps starts. It waits
    for ESO and the fleet store before you add Staging.
@@ -94,33 +95,6 @@ the Hello rollout or added Prod, check those components too.
 | Optional Prod | Without activation, no Prod member Application. After activation, independent cluster Secret and runtime token, both agents healthy. |
 | OpenBao recovery | If OpenBao restarts, [restore the workshop stores](2-clusters/README.md#after-an-openbao-restart). Confirm both stores are Ready and the ExternalSecrets refresh successfully. |
 | After teardown | Workshop-owned mappings and agents are gone from Harness. The workshop k3d clusters are removed and reused resources are preserved. |
-
-## Move existing bootstrap Applications to Platform
-
-Skip this section on a fresh hub. Earlier versions mapped the hub into
-BU1. The add-ons Application has pruning disabled, so deleting the chart
-from Git can leave the old ApplicationSet and its resources on the hub.
-
-1. Refresh `fleet-registration` and `addons-hub-cluster` at the published
-   revision. Wait for `spoke-staging-bootstrap` to reconcile. Confirm both
-   `spoke-staging-teams-bootstrap` and `spoke-staging-devex-bootstrap`
-   now use `platform-admin`, still target Staging and appear under
-   `gitops_reference/gitops_admin`. Keep pruning off.
-2. Check that no hub Application or ApplicationSet template still selects
-   `bu1-admin`. Verify the add-ons catalogue no longer renders the old
-   `gitops-agents-config` ApplicationSet and its only child is
-   `hub-cluster-account-agent-config`. Remove that ApplicationSet with
-   `--cascade=orphan`, then remove the child Application without cascading
-   to its resources. Stop if ownership or deletion finalizers are unclear.
-3. Match the old hub mapping against Harness using the [ownership checks](#remove-the-spokes).
-   Expect `account.hga_test_hub`, AppProject `bu1-admin`, target
-   `bu1/bu1gitopsadmin` and `autoCreateServiceEnv: false`. Delete only the
-   verified `bu1-admin` mapping in `hga-hub-agent` and let the controller
-   deregister it. Confirm its mapping ID is gone in Harness before deleting
-   the unused hub AppProject of the same name.
-4. Verify the hub retains `hub-admin`. Keep the BU1 Harness project and
-   the spoke's `devex-admin` and team mappings intact. Check the spoke
-   Applications and Hello if already deployed.
 
 ## Teardown
 
@@ -249,7 +223,7 @@ the count is zero.
 
 **Skip this step for reused state or shared identities.** For a fresh,
 dedicated setup, remove its Harness resources last and verify their removal
-in the test account.
+in the workshop account.
 
 ```bash
 unset TF_WORKSPACE

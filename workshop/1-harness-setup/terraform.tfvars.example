@@ -9,12 +9,16 @@ account_id = "REPLACE_WITH_HARNESS_ACCOUNT_ID"
 # project_name   = "GitOps Admin"
 # environment_id = "test"
 
-# The workshop requires bu1. Match project IDs to harnessProjectId in
-# devex-team/bootstrap/teams-bootstrap/. See "Before you start" in
-# workshop/README.md for the hub and DevEx settings for a fork.
+# An override replaces the entire map. Match the team IDs in
+# devex-team/bootstrap/teams-bootstrap/ and the DevEx project ID in
+# fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml.
 # business_units = {
 #   bu1 = {
-#     name     = "Business Unit 1"
-#     projects = { team_a = "Team A", team_b = "Team B" }
+#     name = "Business Unit 1"
+#     projects = {
+#       team_a         = "Team A"
+#       team_b         = "Team B"
+#       bu1gitopsadmin = "BU1 GitOps Admin"
+#     }
 #   }
 # }

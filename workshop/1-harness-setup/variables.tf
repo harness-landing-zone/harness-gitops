@@ -28,15 +28,19 @@ variable "project_name" {
 }
 
 variable "business_units" {
-  description = "Harness organizations keyed by tenant, with team projects keyed by project ID. Match tenant in fleet-registration/fleet-members/hga-hub-agent/cluster-members/, bu in workshop/2-clusters/cluster-values/ and harnessProjectId in devex-team/bootstrap/teams-bootstrap/."
+  description = "Harness organizations keyed by tenant, with team and DevEx projects keyed by project ID. Match the tenant on the fleet member and the harnessProjectId values in the team list and spoke settings."
   type = map(object({
     name     = string
     projects = map(string)
   }))
   default = {
     bu1 = {
-      name     = "Business Unit 1"
-      projects = { team_a = "Team A", team_b = "Team B" }
+      name = "Business Unit 1"
+      projects = {
+        team_a         = "Team A"
+        team_b         = "Team B"
+        bu1gitopsadmin = "BU1 GitOps Admin"
+      }
     }
   }
 

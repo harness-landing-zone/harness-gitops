@@ -101,10 +101,10 @@ run on the hub and target Staging. The remaining three run on Staging.
 | 4 | DevEx on Staging | `workloads-staging-cluster` | Renders the [catalogue](../devex-team/bootstrap/workloads/staging-cluster.yaml) into one ApplicationSet per team. Only Team A lists a workload. |
 | 5 | Team A on Staging | `team-a-staging-hello` | Deploys the [Hello Deployment and Service](../devex-team/apps/team-a/staging/) in `team-a-staging` using `team-a-staging-deployer`. |
 
-[Stage 1](../workshop/1-harness-setup/README.md) creates `team_a` and
-`team_b` by default. Before step 2, create or verify the separate Harness
-project `bu1gitopsadmin` in BU1. Team B has an empty workload list, so
-its ApplicationSet generates no Applications.
+[Stage 1](../workshop/1-harness-setup/README.md) creates three BU1 projects
+by default. DevEx manages the catalogue in `bu1gitopsadmin`. Teams A and B
+use `team_a` and `team_b` for their workloads. Team B has an empty workload
+list, so its ApplicationSet generates no Applications.
 
 The registered spoke's `repo_url` and `repo_revision` annotations select the
 platform charts. The [spoke settings](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)

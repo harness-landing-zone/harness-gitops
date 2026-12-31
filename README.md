@@ -47,4 +47,3 @@ for ESO before creating the hub and spoke stores.
 
 Outside k3d, provide [approved stores](charts/fleet-secret/README.md#how-the-harness-key-works)
 for cluster connections and Harness keys. OpenBao is a workshop dependency.
-Use a fresh lab if Argo CD previously managed OpenBao.
