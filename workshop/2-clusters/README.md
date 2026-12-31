@@ -217,8 +217,8 @@ Confirm `bu1gitopsadmin` exists in BU1 before syncing DevEx Bootstrap. Keep
 pruning off for both. Verify the spoke's `devex-admin` mapping is Ready and
 the spoke catalogue appears in `bu1/bu1gitopsadmin`.
 
-Return to the [fresh-test checklist](../README.md#fresh-test-checklist)
-or [teardown](../README.md#teardown).
+[Check your installation](../README.md#check-your-installation). When you
+finish the workshop, follow the [teardown guide](../README.md#teardown).
 
 ## After an OpenBao restart
 

@@ -2,7 +2,7 @@
 
 Bring up a k3d hub and a Staging spoke. Confirm that the spoke's agent is
 healthy in Kubernetes and connected in Harness before adding optional Prod.
-Both spokes use the Harness organization **Business Unit 1** (identifier `bu1`).
+Both spokes use the Harness organisation **Business Unit 1** (identifier `bu1`).
 
 [View the cluster and agent registration workflow](../docs/diagrams/platform.svg)
 
@@ -34,9 +34,9 @@ Both spokes use the Harness organization **Business Unit 1** (identifier `bu1`).
 
 ### Configure a fork
 
-The workshop uses one public repository for two independently selected
-sources. Stage 1's `github_org` only changes an output. Configure both sources
-before running Stage 2.
+The workshop uses one public repository for both the platform charts and
+the Developer Experience (DevEx) catalogue. Stage 1's `github_org` only
+changes an output. Configure both sources before running Stage 2.
 
 1. In the [Staging spoke settings](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml),
    set `devex.repository.url` to `https://github.com/<owner>/harness-gitops.git`
@@ -62,7 +62,8 @@ revisions resolve to different commits, even when the files are identical.
 3. After Staging agent verification, you can follow the optional
    [DevEx rollout](../devex-team/README.md#roll-out-staging) for Hello.
    To test a second spoke, enable Prod below and repeat the spoke checks.
-4. Record the results, then [tear down](#teardown) only what you created.
+4. [Check your installation](#check-your-installation). When you finish the
+   workshop, [tear down](#teardown) only what you created.
 
 ## Optional Prod
 
@@ -79,20 +80,20 @@ The cluster workspace and agent values alone cannot activate it.
 3. Verify Staging still reports healthy. Removing the Prod file later will
    not clean up a running agent.
 
-## Fresh-test checklist
+## Check your installation
 
-A clean install of this public revision, both spokes together, restart
-recovery and teardown remain unverified. Record **pass**, **fail**, **blocked** or **skipped** per
-row, with the Git commit, workspace, context and non-secret observations.
+Use these checks after setting up the hub and Staging. If you enabled
+the Hello rollout or added Prod, check those components too.
 
-| Check | Expected evidence |
+| Component | Expected behaviour |
 |---|---|
 | Hub | Account agent healthy in Kubernetes and connected in Harness. Bootstrap and add-ons synced at the intended revisions. OpenTofu-managed OpenBao and `ClusterSecretStore/fleet-secrets` Ready. |
 | Staging | Hub cluster Secret present, four infrastructure Applications synced, two manual bootstrap Applications in `platform-admin`, Harness key ready, `spoke_staging` healthy and connected in BU1. |
 | Isolation | Separate controller and runtime namespaces. No controller API key in `workload-agent`. The runtime cannot create cluster role bindings. |
+| Optional Hello rollout | Both bootstrap Applications sync under `platform-admin`. The spoke catalogue appears in `bu1/bu1gitopsadmin`. Hello is Ready in `team-a-staging` and its Service responds. Team B has no workload. |
 | Optional Prod | Without activation, no Prod member Application. After activation, independent cluster Secret and runtime token, both agents healthy. |
-| Recovery | After a planned restart in the disposable lab, [restore OpenBao](2-clusters/README.md#after-an-openbao-restart) and repeat the checks. |
-| Cleanup | Confirm each workshop-owned mapping and agent is gone from Harness, k3d clusters are removed and reused resources are preserved. |
+| OpenBao recovery | If OpenBao restarts, [restore the workshop stores](2-clusters/README.md#after-an-openbao-restart). Confirm both stores are Ready and the ExternalSecrets refresh successfully. |
+| After teardown | Workshop-owned mappings and agents are gone from Harness. The workshop k3d clusters are removed and reused resources are preserved. |
 
 ## Move existing bootstrap Applications to Platform
 

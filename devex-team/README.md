@@ -1,4 +1,4 @@
-# DevEx on Staging
+# Developer Experience (DevEx) on Staging
 
 DevEx proposes team access in the [Staging team list](bootstrap/teams-bootstrap/staging-cluster.yaml).
 Platform Engineering reviews the request and owns the [team chart](../charts/teams-bootstrap/).
@@ -17,6 +17,7 @@ Platform uses **GitOps Reference Architecture → GitOps Admin → Applications*
 | `gitops_admin` | Hub · `platform-admin` | `spoke-staging-devex-bootstrap` | DevEx repository, spoke admin access and entry ApplicationSet |
 | `bu1gitopsadmin` | Staging · `devex-admin` | `devex-staging-cluster` | The [DevEx workloads ApplicationSet](bootstrap/workloads-appset.yaml) |
 | `bu1gitopsadmin` | Staging · `devex-admin` | `workloads-staging-cluster` | The Team A and Team B ApplicationSets |
+| `team_a` | Staging · `team-a` | `team-a-staging-hello` | The Hello Deployment and Service in `team-a-staging` |
 
 Keep hub sync permissions with Platform. Check [inherited access](../docs/architecture.md#platform-and-devex-access)
 if a BU1-only user can manage either hub Application.
@@ -32,11 +33,11 @@ Team A's [Hello workload](apps/team-a/staging/) uses this entry.
   path: devex-team/apps/team-a/staging
 ```
 
-The [shared chart](../charts/application-sets/) generates one ApplicationSet
-per team. Each generated Application uses the team's AppProject and deploys
-through its namespace's service account. Team B has an empty workload list.
-The legacy [staging directory](staging/) declares the same ApplicationSet
-names. The current bootstrap does not load it. Leave it out of the rollout.
+The [DevEx ApplicationSet](bootstrap/workloads-appset.yaml) selects the
+catalogue using the registered cluster key. The [shared chart](../charts/application-sets/)
+generates one ApplicationSet per team. Each generated Application uses the
+team's AppProject and deploys through its namespace's service account.
+Team B has an empty workload list, so it has no Application to sync.
 
 | Team | Argo CD project | Harness project ID | Approved namespaces |
 | --- | --- | --- | --- |
@@ -57,7 +58,7 @@ kubectl kustomize devex-team/apps/team-a/staging
 
 ## Roll out Staging
 
-1. Verify the hub's `hub-admin` mapping is Ready and both hub Applications
+1. Verify the hub's `hub-admin` mapping is Ready and both hub bootstrap Applications
    belong to `platform-admin`. Platform reviews and manually syncs Teams
    Bootstrap with pruning off. Confirm the four namespaces, team mappings
    and workload destination are ready.

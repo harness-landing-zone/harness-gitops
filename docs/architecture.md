@@ -1,22 +1,58 @@
 # Reference Architecture 1 · One platform hub, one GitOps agent per spoke
 
-Choose this model when Platform Engineering manages several Kubernetes
-clusters and needs the same onboarding process for each. The hub needs broad
-permissions to install controllers and grant access. Giving every GitOps
-runtime that same identity would let a mistake on one cluster affect others.
+Platform Engineering manages a fleet of Kubernetes clusters from one
+central cluster, the **hub**. Each workload cluster is a **spoke**.
+The hub and each spoke run their own Harness GitOps agent and Argo CD
+instance. The hub agent registers at account scope in Harness. Each spoke
+agent registers in the Harness organisation that uses the cluster.
 
-**The hub manages the fleet. Each spoke registers its own agent.** The local
-controller handles registration and cleanup. The agent connects to Harness
-with its own token and runs with namespace-scoped Kubernetes permissions.
+In the workshop, the hub installs the Staging agent and configures team
+access. Developer Experience (DevEx) manages the application catalogue on
+Staging. Team A can then deploy Hello through its Harness project without
+needing access to the hub.
 
-[Cluster and agent registration diagram](diagrams/platform.svg) · [Run the workshop](../workshop/README.md)
+[Registration diagram](diagrams/platform.svg) · [Run the workshop](../workshop/README.md) · [Deploy Hello](../devex-team/README.md#roll-out-staging)
 
-## From Staging to Prod
+## When to use this architecture
 
-Suppose Business Unit 1 (`bu1`) needs the same GitOps setup on two clusters.
-Hub Argo CD reads [bootstrap/](../bootstrap/) at a published Git revision
-and installs the shared services. Platform starts with [Staging](../fleet-registration/fleet-members/hga-hub-agent/cluster-members/spoke-staging.yaml)
-and checks two separate registrations.
+Choose this model when several clusters need the same onboarding process
+and each cluster should run its own application deployments. Platform needs
+administrative access to the spokes. Each spoke runtime uses a separate
+token and namespace-scoped Kubernetes permissions.
+
+For a single cluster, a local installation avoids the cost of a hub. A
+central controller can simplify registration if one trusted operator can
+manage remote token delivery. If environments require independent
+administration, the workshop's shared controller key and privileged hub
+are a poor fit.
+
+## How it works
+
+1. **Platform registers the spoke.** Hub Argo CD reads the fleet membership
+   files in Git and connects to the spoke's Kubernetes API.
+2. **The spoke connects to Harness.** Hub Argo CD installs the agent
+   controller and runtime. The controller registers the agent with Harness
+   and writes the token the runtime uses to connect.
+3. **Platform grants access.** After reviewing the team list, Platform
+   manually syncs two hub Applications to create team permissions and
+   enable the DevEx catalogue on the spoke.
+4. **Teams deploy locally.** DevEx syncs the catalogue from Git. Spoke
+   Argo CD generates an Application for each listed workload. Team A
+   reviews and syncs Hello in its own Harness project.
+
+## Roles and responsibilities
+
+| Team | Responsibilities | Where |
+|---|---|---|
+| Platform Engineering | Manage fleet membership, shared infrastructure, agents, namespaces, permissions and offboarding | Hub and platform components on each spoke |
+| DevEx | Maintain the workload catalogue and the ApplicationSets that generate team Applications | Git and the spoke's Argo CD instance |
+| Application teams | Review and sync applications within the access granted to their team | Assigned Harness projects and Kubernetes namespaces |
+
+## How a spoke joins the fleet
+
+The workshop starts with [Staging](../fleet-registration/fleet-members/hga-hub-agent/cluster-members/spoke-staging.yaml)
+in Business Unit 1 (`bu1`). Hub Argo CD reads [bootstrap/](../bootstrap/)
+at a published Git revision. Two registrations take place.
 
 1. **Register the cluster with the hub.** Provisioning writes the Staging
    connection to `clusters/spoke-staging` in the fleet store. [Fleet Members](../fleet-registration/bootstrap/fleet-members.yaml)
@@ -25,51 +61,74 @@ and checks two separate registrations.
    that gives Argo CD access to Staging.
 2. **Register the agent with Harness.** [Fleet Member Bootstrap](../fleet-registration/bootstrap/fleet-member-bootstrap.yaml)
    selects the cluster. Hub Argo CD installs the [controller, ESO and runtime](../fleet-registration/spoke-bootstrap/values.yaml).
-   The local controller registers [the Staging agent](../fleet-registration/spoke-bootstrap/agents/spoke-staging/agent-staging.yaml)
+   Spoke ESO delivers the BU1 key to the local controller. The controller
+   registers [the Staging agent](../fleet-registration/spoke-bootstrap/agents/spoke-staging/agent-staging.yaml)
    as `spoke_staging` in BU1 and writes `spoke-staging-token`.
 
 Check the hub and Staging agents for `Healthy=True` in Kubernetes and a
 connected status in Harness. The [hub health rule](../hub/account-agent.yaml)
 can report success as soon as an agent identifier exists.
 
-Only then [enable Prod](../workshop/README.md#optional-prod). The
-[Prod example](../fleet-registration/fleet-members/hga-hub-agent/cluster-members/spoke-prod.yaml.example)
+### Optional second spoke
+
+After verifying Staging, Platform can [enable Prod](../workshop/README.md#optional-prod).
+The [Prod member](../fleet-registration/fleet-members/hga-hub-agent/cluster-members/spoke-prod.yaml.example)
 is inactive until published as `spoke-prod.yaml`. Prod gets a separate
 connection at `clusters/spoke-prod`, its own [agent](../fleet-registration/spoke-bootstrap/agents/spoke-prod/agent-prod.yaml)
 `spoke_prod` and token `spoke-prod-token`. Recheck both spokes.
 
-**Staging first is a manual check.** Once Prod joins, a shared catalogue
-change can reach both clusters on the same Git revision.
+Prod demonstrates adding a second test cluster. The example enables the
+four infrastructure Applications only. It does not configure the DevEx
+catalogue or promote Hello. **Staging first is a manual check.** Once
+Prod joins, a shared catalogue change can reach both spokes at the same
+Git revision.
 
-## What Platform owns
+## How applications are delivered
 
-Platform owns fleet membership, cluster access, shared infrastructure,
-namespaces, role-based access control (RBAC) and offboarding.
+Registration leaves the Staging agent ready for the optional
+[Hello rollout](../devex-team/README.md#roll-out-staging). An Argo CD
+Application describes what to deploy and where. An ApplicationSet generates
+Applications from inputs such as the team workload list.
 
-| Component | Responsibility and reason for its permissions |
-|---|---|
-| Hub Argo CD | Uses [`platform-admin`](../charts/hub-bootstrap/templates/root-appset.yaml) for fleet infrastructure and a [cluster-admin connection per spoke](../workshop/2-clusters/k3d.sh). |
-| Staging bootstrap | [Fleet Member Bootstrap](../fleet-registration/bootstrap/fleet-member-bootstrap.yaml) assigns both manual Applications to `platform-admin`. Platform reviews the destination and permissions before syncing. |
-| Spoke `hga-system` | ESO supplies the BU1 key to the local agent controller. Its [ClusterRole](../charts/harness-gitops-agent-controller/templates/clusterrole.yaml) and [binding](../charts/harness-gitops-agent-controller/templates/clusterrolebinding.yaml) allow it to read, list, watch, create, patch and update Secrets in every namespace. |
-| Spoke `workload-agent` | [Runtime defaults](../fleet-registration/spoke-bootstrap/agents/default/agents.yaml) disable cluster roles and the implicit in-cluster destination. The [agent Role](../charts/gitops-helm/templates/gitops-agent/role.yaml) permits writes to Secrets and Argo CD objects in this namespace. A [second Role](../charts/agent-onboarding/templates/agent-rbac.yaml) supports health checks. |
+The following syncs are manual and run in order. The first two Applications
+run on the hub and target Staging. The remaining three run on Staging.
 
-On Staging, Platform manually syncs [Teams Bootstrap](../fleet-registration/spoke-bootstrap/workloads/)
-first, then DevEx Bootstrap. The spoke's `repo_url` and `repo_revision`
-annotations select the platform charts. The [spoke settings](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
-select the DevEx repository and revision for the team list, workload
-catalogue and manifests. DevEx Bootstrap registers `devex.repository.url`
-with spoke Argo CD. The [default AppProject](../charts/agent-onboarding/templates/appprojects.yaml)
-allows no sources or destinations.
+| Step | Who syncs and where | Application | Result |
+|---|---|---|---|
+| 1 | Platform on the hub | `spoke-staging-teams-bootstrap` | Creates [team namespaces and deployers](../fleet-registration/spoke-bootstrap/workloads/), Argo CD projects, Harness mappings and a restricted local cluster connection. |
+| 2 | Platform on the hub | `spoke-staging-devex-bootstrap` | Registers the DevEx Git repository and installs the DevEx project, mapping and entry ApplicationSet. |
+| 3 | DevEx on Staging | `devex-staging-cluster` | Installs the [ApplicationSet](../devex-team/bootstrap/workloads-appset.yaml) that selects the Staging catalogue. |
+| 4 | DevEx on Staging | `workloads-staging-cluster` | Renders the [catalogue](../devex-team/bootstrap/workloads/staging-cluster.yaml) into one ApplicationSet per team. Only Team A lists a workload. |
+| 5 | Team A on Staging | `team-a-staging-hello` | Deploys the [Hello Deployment and Service](../devex-team/apps/team-a/staging/) in `team-a-staging` using `team-a-staging-deployer`. |
+
+[Stage 1](../workshop/1-harness-setup/README.md) creates `team_a` and
+`team_b` by default. Before step 2, create or verify the separate Harness
+project `bu1gitopsadmin` in BU1. Team B has an empty workload list, so
+its ApplicationSet generates no Applications.
+
+The registered spoke's `repo_url` and `repo_revision` annotations select the
+platform charts. The [spoke settings](../fleet-registration/spoke-bootstrap/workloads/spoke-staging/values.yaml)
+select the DevEx repository and revision for team access, the catalogue
+and workload manifests. When both sources share one repository, keep them
+on the same revision. The workshop uses `main` for both.
 
 ## Platform and DevEx access
 
-Platform owns fleet membership, the spoke settings and charts, and approves
-changes to the [team access list](../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml).
-DevEx maintains the workload catalogue and spoke ApplicationSets. In this
-shared repository, protect the platform paths and require review of access
-changes. The Git URL alone cannot separate those responsibilities.
+Platform approves changes to the [team access list](../devex-team/bootstrap/teams-bootstrap/staging-cluster.yaml).
+Protect the platform paths in Git and require review of access changes.
+The shared repository URL alone cannot separate the teams' permissions.
 
-Staging requires a matching service account for every sync. The workload
+| Component | Kubernetes access |
+|---|---|
+| Hub Argo CD | Uses [`platform-admin`](../charts/hub-bootstrap/templates/root-appset.yaml) and a [cluster-admin connection per spoke](../workshop/2-clusters/k3d.sh) to install infrastructure and grant access. |
+| Spoke controller in `hga-system` | Its [ClusterRole](../charts/harness-gitops-agent-controller/templates/clusterrole.yaml) and [binding](../charts/harness-gitops-agent-controller/templates/clusterrolebinding.yaml) allow it to read, list, watch, create, patch and update Secrets in all namespaces. |
+| Spoke runtime in `workload-agent` | [Runtime defaults](../fleet-registration/spoke-bootstrap/agents/default/agents.yaml) disable cluster roles and the implicit in-cluster destination. The [agent Role](../charts/gitops-helm/templates/gitops-agent/role.yaml) permits writes to Secrets and Argo CD objects in this namespace. A [second Role](../charts/agent-onboarding/templates/agent-rbac.yaml) supports health checks. |
+
+The [default AppProject](../charts/agent-onboarding/templates/appprojects.yaml)
+allows no sources or destinations. The [team AppProjects](../charts/teams-bootstrap/templates/projects.yaml)
+allow Deployments and Services in each team's approved namespaces.
+
+Spoke Argo CD requires a matching service account for each sync. The workload
 destination can impersonate four team deployers and, after DevEx Bootstrap,
 [`devex-appsets`](../charts/devex-bootstrap/templates/access.yaml) in
 `workload-agent`. That fifth identity can create, update and patch ApplicationSets.
@@ -89,7 +148,7 @@ maps to `bu1/bu1gitopsadmin`. The team projects map to `bu1/team_a` and
 and check inherited roles before the [Staging rollout](../devex-team/README.md#roll-out-staging).
 Project mappings alone grant no user permissions.
 
-## Where credentials belong
+## Credentials and security boundaries
 
 Git records membership, chart settings and secret paths for review.
 The [hub controller](../workshop/2-clusters/hub.tf) uses the account key in
@@ -118,11 +177,12 @@ writes `hga-system/harness-api-key-bu1` locally.
 Sharing one [BU1 identity](../workshop/1-harness-setup/business-units.tf)
 avoids issuing a Harness API key per cluster. **Isolation is partial.**
 The Staging runtime token identifies only that agent. A leaked BU1 key
-can affect agents across the organization, including Prod. Rotation requires
-checking both controllers. A compromised hub or an unsafe change to its
-trusted Git revision can affect every registered cluster.
+can affect agents across the organisation, including Prod if enabled.
+When rotating the key, check every spoke controller. A compromised hub
+or an unsafe change to its trusted Git revision can affect every
+registered cluster.
 
-## Operating costs and alternatives
+## Operational considerations and limitations
 
 - Each spoke adds a controller, ESO, Argo CD and an agent to monitor and
   upgrade. The hub needs access to every spoke API. Each spoke needs access
@@ -130,22 +190,12 @@ trusted Git revision can affect every registered cluster.
 - Removing a member file leaves the registration in place. Deleting its
   ExternalSecret can remove hub access. [Offboard the agent](../workshop/README.md#teardown)
   while its controller and credentials are available.
-- For a single cluster, a local installation avoids fleet infrastructure.
-  A central controller can be simpler when one trusted operator manages all
-  registrations and can handle remote token delivery. If environments need
-  independent administration, a shared BU1 key and a common privileged hub
-  are a poor fit.
-
-## Workshop limits and evidence
-
-These manifests describe a k3d lab. Prod is a second test cluster.
-[In-memory OpenBao](../workshop/2-clusters/openbao/values.yaml) loses records
-and authentication policies on restart, requiring [manual recovery](../workshop/2-clusters/README.md#after-an-openbao-restart).
-The lab uses long-lived cluster-admin tokens. Production use would require
-a durable store, tested recovery and a review of access and credential rotation.
-
-A fresh public install, both spokes running together, recovery and teardown
-still need [live verification](../workshop/README.md#fresh-test-checklist).
+- The k3d lab uses long-lived cluster-admin tokens and
+  [in-memory OpenBao](../workshop/2-clusters/openbao/values.yaml). A restart
+  loses the records and authentication policies and requires
+  [manual recovery](../workshop/2-clusters/README.md#after-an-openbao-restart).
+  Production use requires a durable store, tested recovery and a review
+  of access and credential rotation.
 
 ## Chart versions
 

@@ -1,14 +1,42 @@
 # Harness GitOps for Platform Engineering
 
-Platform Engineering uses one hub to register clusters and install shared
-infrastructure. Each spoke runs a namespaced GitOps agent with Argo CD and
-its own runtime token. The local workshop starts with **Staging**. **Prod**
-is an optional second test cluster. Both use the Harness organization
-**Business Unit 1** (identifier `bu1`).
+How can one platform team onboard Kubernetes clusters consistently while
+letting application teams deploy through their own Harness projects?
 
-[Reference Architecture 1](docs/architecture.md) · [Run the workshop](workshop/README.md) · [Registration diagram](docs/diagrams/platform.svg)
+[Reference Architecture 1](docs/architecture.md) uses **one platform hub and
+one GitOps agent per spoke**. The hub is the Kubernetes cluster that manages
+the fleet. Each spoke is a workload cluster with its own Harness GitOps agent
+and Argo CD instance.
 
-![Staging first. Create or reuse Harness identities, bootstrap the hub from public Git, then register Staging. Check both agents before enabling Prod. Each spoke uses a separate cluster connection, a read-only role for the BU1 key in hub OpenBao and its own runtime token.](docs/diagrams/platform.svg)
+- **Platform Engineering** registers clusters, installs agents and grants access.
+- **Developer Experience (DevEx)** maintains the workload catalogue in Git
+  and the ApplicationSets that generate team Applications on each spoke.
+- **Application teams** review and sync workloads in their assigned projects
+  and namespaces.
+
+[Read the architecture](docs/architecture.md) · [Run the workshop](workshop/README.md) · [Deploy Hello](devex-team/README.md#roll-out-staging)
+
+## How the workshop works
+
+The k3d workshop starts with **Staging** in the Harness organisation
+**Business Unit 1** (`bu1`). **Prod** is an optional second test cluster.
+It demonstrates adding another spoke. The workshop does not promote Hello to Prod.
+
+![The hub reads Git and registers Staging. Each spoke controller uses the BU1 key to register its own agent. Check both agents before enabling the optional Prod spoke.](docs/diagrams/platform.svg)
+
+1. **Register Staging.** Platform provisions the cluster and stores its
+   connection in the fleet secret store. The hub reads the
+   [member file](fleet-registration/fleet-members/hga-hub-agent/cluster-members/spoke-staging.yaml)
+   and registers Staging with hub Argo CD.
+2. **Connect the agent.** Hub Argo CD installs the spoke components. The
+   local controller registers the agent with Harness using the BU1 key.
+   The agent connects with its own runtime token.
+3. **Grant team access.** For the optional [application rollout](devex-team/README.md#roll-out-staging),
+   Platform reviews and manually syncs Teams Bootstrap, then DevEx Bootstrap,
+   under `platform-admin` on the hub.
+4. **Deploy Hello.** DevEx syncs the catalogue on Staging. Team A syncs
+   `team-a-staging-hello` to deploy Hello in `team-a-staging`. Team B has
+   an ApplicationSet and no sample workload.
 
 ## Who manages secrets
 
@@ -20,27 +48,3 @@ for ESO before creating the hub and spoke stores.
 Outside k3d, provide [approved stores](charts/fleet-secret/README.md#how-the-harness-key-works)
 for cluster connections and Harness keys. OpenBao is a workshop dependency.
 Use a fresh lab if Argo CD previously managed OpenBao.
-
-## How a spoke joins
-
-1. Platform provisions the spoke and stores its Kubernetes connection in the fleet secret store.
-2. **Fleet Members** reads a [member file](fleet-registration/fleet-members/hga-hub-agent/cluster-members/spoke-staging.yaml).
-   External Secrets creates the Argo CD cluster Secret on the hub.
-3. **Fleet Member Bootstrap** uses that Secret to install the controller,
-   External Secrets and [the agent with Argo CD](fleet-registration/spoke-bootstrap/agents/spoke-staging/agent-staging.yaml).
-4. Each spoke’s `harness-key` Application delivers the BU1 key through its
-   own read-only store. The local controller registers the agent. The namespaced runtime
-   connects to Harness with its own token.
-
-Platform hands over a healthy, registered agent on each enabled spoke.
-For the optional [DevEx rollout](devex-team/README.md#roll-out-staging),
-Platform syncs Teams Bootstrap and DevEx Bootstrap on the hub under
-`platform-admin`. BU1 manages the workload catalogue and team Applications
-on Staging through the spoke agent.
-
-## Validation status
-
-Live validation of this public revision is pending. Use the
-[fresh-test checklist](workshop/README.md#fresh-test-checklist) to verify
-Staging, optional Prod and cleanup. Test a pushed revision. Hub Argo CD
-cannot see unpushed local edits.
